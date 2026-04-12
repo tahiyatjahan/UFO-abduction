@@ -2,12 +2,41 @@ from OpenGL.GL import *
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
 
+# -------------------- GLOBAL VARIABLES --------------------
+# (ALL SHARED STATE GOES HERE)
 # Camera-related variables
+
 camera_pos = (0,500,500)
 
 fovY = 120  # Field of view
 GRID_LENGTH = 600  # Length of grid lines
 rand_var = 423
+
+# UFO STATE
+# ufo_pos = [x, y, z]
+# ufo_speed = ?
+# ufo_angle = ?
+
+# CAMERA STATE
+# camera_mode = 1 (top view) / 2 (side view)
+
+# COW STATE
+# cows = []  # list of cow positions
+# cow_speeds = []
+# cow_colors = []
+
+# GAME STATE
+# score = 0
+# high_score = 0
+# game_over = False
+
+# BEAM STATE
+# beam_on = False
+# beam_radius = 0
+
+# HEALTH / ULTIMATE (Kabbo)
+# ufo_health = 100
+# ultimate_charge = 0
 
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
@@ -138,6 +167,137 @@ def setupCamera():
     gluLookAt(x, y, z,  # Camera position
               0, 0, 0,  # Look-at target
               0, 0, 1)  # Up vector (z-axis)
+
+
+# =========================================================
+#                KAZI TAHIYAT JAHAN NAMIRA
+# =========================================================
+
+# ---------------- UFO MOVEMENT SYSTEM --------------------
+# Functions:
+# - keyboardListener(): WASD movement
+# - Q/E: altitude control
+# - boundary check (UFO cannot leave map)
+
+# PUT CODE HERE:
+# def move_ufo():
+#     pass
+
+# ---------------- CAMERA SWITCH SYSTEM --------------------
+# Controls:
+# - C key toggles camera mode
+# - Mode 1: top-down (UFO view + beam visible)
+# - Mode 2: side/horizon view
+
+# PUT CODE HERE:
+# def update_camera():
+#     pass
+
+
+# ---------------- COW MOVEMENT SYSTEM ---------------------
+# - Random movement
+# - Avoid beam area (repulsion logic)
+# - Stay inside map boundaries
+
+# PUT CODE HERE:
+# def update_cows():
+#     pass
+
+
+# ---------------- COW RESPAWN SYSTEM ----------------------
+# - Spawn cows continuously
+# - If cows >= 30 → game over
+# - Increase speed over time
+
+# PUT CODE HERE:
+# def respawn_cows():
+#     pass
+
+
+# =========================================================
+#                    SARJIL HASAN
+# =========================================================
+
+# ---------------- TRACTOR BEAM SYSTEM ---------------------
+# Controls:
+# - Right click toggles beam
+# - Beam size depends on UFO height
+# - Abduction if cow inside beam
+
+# PUT CODE HERE:
+# def update_beam():
+#     pass
+
+
+# ---------------- COW VARIANTS SYSTEM ---------------------
+# - Different colors/types
+# - Speed differences
+# - Special abilities (slow cows, +health cows)
+
+# PUT CODE HERE:
+# def create_cow_variant():
+#     pass
+
+
+# ---------------- DAY / NIGHT SYSTEM ----------------------
+# - Auto toggle based on time or score
+
+# PUT CODE HERE:
+# def update_day_night():
+#     pass
+
+
+# ---------------- SCORE SYSTEM ----------------------------
+# - +1 per cow abducted
+# - High score tracking
+# - Display on screen
+
+# PUT CODE HERE:
+# def update_score():
+#     pass
+
+
+# =========================================================
+#                KAWSER LATIF KABBO (YOU)
+# =========================================================
+
+# ---------------- HEALTH SYSTEM ---------------------------
+# - Health increases when cows abducted
+# - Decreases over time / beam usage
+# - Health bar UI
+
+# PUT CODE HERE:
+# def update_health():
+#     pass
+
+
+# ---------------- ULTIMATE ABILITY ------------------------
+# - Unlock at threshold score
+# - Massive beam (global abduction)
+# - Triggered by X key
+
+# PUT CODE HERE:
+# def activate_ultimate():
+#     pass
+
+
+# ---------------- ACHIEVEMENTS SYSTEM ----------------------
+# - Track conditions (10 cows, survival, etc.)
+# - Achievement menu UI
+
+# PUT CODE HERE:
+# def check_achievements():
+#     pass
+
+
+# ---------------- GAME CONTROL BUTTONS ---------------------
+# - R = restart game
+# - ESC = pause/play
+# - UI buttons (optional mouse)
+
+# PUT CODE HERE:
+# def game_controls():
+#     pass
 
 
 def idle():
