@@ -1,8 +1,7 @@
 from OpenGL.GL import *
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
-import math
-import time
+import math  # radians/sin/cos for camera & movement (not part of OpenGL API)
 
 
 # -------------------- GLOBAL VARIABLES --------------------
@@ -11,8 +10,8 @@ import time
 
 camera_pos = (0,500,500)
 
-fovY = 120  # Field of view
-GRID_LENGTH = 600  # Length of grid lines
+fovY = 72  # Narrower FOV so the field does not look huge/warped
+GRID_LENGTH = 460  # Half-size of map in world units
 rand_var = 423
 
 # UFO STATE
@@ -29,8 +28,7 @@ SIDE_VIEW = 2
 camera_mode = SIDE_VIEW
 side_cam_yaw = -42.0
 side_cam_pitch = 15.0
-side_cam_distance = 640.0
-last_frame_time = time.time()
+side_cam_distance = 380.0  # Closer camera so the UFO reads larger vs the field
 
 # COW STATE
 # cows = []  # list of cow positions
@@ -154,7 +152,7 @@ def keyboardListener(key, x, y):
     elif k == b'e':
         ufo_vel[2] -= z_accel
 
-    speed_xy = math.sqrt(ufo_vel[0] * ufo_vel[0] + ufo_vel[1] * ufo_vel[1])
+    speed_xy = (ufo_vel[0] * ufo_vel[0] + ufo_vel[1] * ufo_vel[1]) ** 0.5
     max_xy = ufo_speed * 2.2
     if speed_xy > max_xy:
         scale = max_xy / speed_xy
@@ -209,7 +207,7 @@ def setupCamera():
     ux, uy, uz = ufo_pos
     if camera_mode == TOP_VIEW:
         gluLookAt(
-            ux, uy, uz + 300,
+            ux, uy, uz + 220,
             ux, uy, 0,
             0, 1, 0
         )
@@ -266,10 +264,125 @@ def update_camera():
     return
 
 
-def draw_ufo_model():
+def draw_grid():
+    glBegin(GL_QUADS)
+    glColor3f(0.20, 0.55, 0.20)
+    glVertex3f(-GRID_LENGTH, -GRID_LENGTH, 0)
+    glVertex3f(GRID_LENGTH, -GRID_LENGTH, 0)
+    glVertex3f(GRID_LENGTH, GRID_LENGTH, 0)
+    glVertex3f(-GRID_LENGTH, GRID_LENGTH, 0)
+    glEnd()
+
+    # Small raised border around the map
+    border_h = 10.0
+    border_t = 10.0
+    glColor3f(0.45, 0.35, 0.20)
+
+    # Bottom border (y = -GRID_LENGTH)
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH - border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH - border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH + border_t, 0)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, 0)
+    glEnd()
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH - border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH - border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH + border_t, border_h)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, border_h)
+    glEnd()
+
+    # Top border (y = GRID_LENGTH)
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH - border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH + border_t, 0)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH + border_t, 0)
+    glEnd()
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH - border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH + border_t, border_h)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH + border_t, border_h)
+    glEnd()
+
+    # Left border (x = -GRID_LENGTH)
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, 0)
+    glVertex3f(-GRID_LENGTH + border_t, -GRID_LENGTH + border_t, 0)
+    glVertex3f(-GRID_LENGTH + border_t, GRID_LENGTH - border_t, 0)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, 0)
+    glEnd()
+    glBegin(GL_QUADS)
+    glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, border_h)
+    glVertex3f(-GRID_LENGTH + border_t, -GRID_LENGTH + border_t, border_h)
+    glVertex3f(-GRID_LENGTH + border_t, GRID_LENGTH - border_t, border_h)
+    glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, border_h)
+    glEnd()
+
+    # Right border (x = GRID_LENGTH)
+    glBegin(GL_QUADS)
+    glVertex3f(GRID_LENGTH - border_t, -GRID_LENGTH + border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH + border_t, 0)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH - border_t, 0)
+    glVertex3f(GRID_LENGTH - border_t, GRID_LENGTH - border_t, 0)
+    glEnd()
+    glBegin(GL_QUADS)
+    glVertex3f(GRID_LENGTH - border_t, -GRID_LENGTH + border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH + border_t, border_h)
+    glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH - border_t, border_h)
+    glVertex3f(GRID_LENGTH - border_t, GRID_LENGTH - border_t, border_h)
+    glEnd()
+
+    # Boundary accent (template uses GL_QUADS / GL_POINTS only; not GL_LINE_LOOP)
+    edge_w = 4.0
+    z_edge = 0.4
+    glColor3f(0.9, 0.9, 0.9)
+    L = GRID_LENGTH
+    # Bottom
+    glBegin(GL_QUADS)
+    glVertex3f(-L, -L, z_edge)
+    glVertex3f(L, -L, z_edge)
+    glVertex3f(L, -L + edge_w, z_edge)
+    glVertex3f(-L, -L + edge_w, z_edge)
+    glEnd()
+    # Top
+    glBegin(GL_QUADS)
+    glVertex3f(-L, L - edge_w, z_edge)
+    glVertex3f(L, L - edge_w, z_edge)
+    glVertex3f(L, L, z_edge)
+    glVertex3f(-L, L, z_edge)
+    glEnd()
+    # Left
+    glBegin(GL_QUADS)
+    glVertex3f(-L, -L + edge_w, z_edge)
+    glVertex3f(-L + edge_w, -L + edge_w, z_edge)
+    glVertex3f(-L + edge_w, L - edge_w, z_edge)
+    glVertex3f(-L, L - edge_w, z_edge)
+    glEnd()
+    # Right
+    glBegin(GL_QUADS)
+    glVertex3f(L - edge_w, -L + edge_w, z_edge)
+    glVertex3f(L, -L + edge_w, z_edge)
+    glVertex3f(L, L - edge_w, z_edge)
+    glVertex3f(L - edge_w, L - edge_w, z_edge)
+    glEnd()
+
+
+def draw_ufo():
+    x, y, z = ufo_pos
     glPushMatrix()
-    glTranslatef(ufo_pos[0], ufo_pos[1], ufo_pos[2])
-    draw_shapes()
+    glTranslatef(x, y, z)
+
+    glColor3f(0.7, 0.7, 0.8)
+    glScalef(1.4, 1.4, 0.42)
+    gluSphere(gluNewQuadric(), 28, 16, 16)
+    glPopMatrix()
+
+    glPushMatrix()
+    glTranslatef(x, y, z + 17)
+    glColor3f(0.35, 0.75, 1.0)
+    gluSphere(gluNewQuadric(), 16, 14, 14)
     glPopMatrix()
 
 
@@ -384,12 +497,7 @@ def idle():
     Idle function that runs continuously:
     - Triggers screen redraw for real-time updates.
     """
-    global last_frame_time
-    now = time.time()
-    dt = now - last_frame_time if last_frame_time > 0 else 0.016
-    dt = max(0.0, min(dt, 0.05))
-    last_frame_time = now
-    move_ufo(dt)
+    move_ufo(0.016)
     glutPostRedisplay()
 
 
@@ -406,44 +514,13 @@ def showScreen():
 
     setupCamera()  # Configure camera perspective
 
-    # Draw a random points
-    glPointSize(20)
-    glBegin(GL_POINTS)
-    glVertex3f(-GRID_LENGTH, GRID_LENGTH, 0)
-    glEnd()
-
-    # Draw the grid (game floor)
-    glBegin(GL_QUADS)
-    
-    glColor3f(1, 1, 1)
-    glVertex3f(-GRID_LENGTH, GRID_LENGTH, 0)
-    glVertex3f(0, GRID_LENGTH, 0)
-    glVertex3f(0, 0, 0)
-    glVertex3f(-GRID_LENGTH, 0, 0)
-
-    glVertex3f(GRID_LENGTH, -GRID_LENGTH, 0)
-    glVertex3f(0, -GRID_LENGTH, 0)
-    glVertex3f(0, 0, 0)
-    glVertex3f(GRID_LENGTH, 0, 0)
-
-
-    glColor3f(0.7, 0.5, 0.95)
-    glVertex3f(-GRID_LENGTH, -GRID_LENGTH, 0)
-    glVertex3f(-GRID_LENGTH, 0, 0)
-    glVertex3f(0, 0, 0)
-    glVertex3f(0, -GRID_LENGTH, 0)
-
-    glVertex3f(GRID_LENGTH, GRID_LENGTH, 0)
-    glVertex3f(GRID_LENGTH, 0, 0)
-    glVertex3f(0, 0, 0)
-    glVertex3f(0, GRID_LENGTH, 0)
-    glEnd()
+    draw_grid()
 
     # Display game info text at a fixed screen position
     draw_text(10, 770, f"A Random Fixed Position Text")
     draw_text(10, 740, f"See how the position and variable change?: {rand_var}")
 
-    draw_ufo_model()
+    draw_ufo()
 
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
