@@ -3,7 +3,7 @@ from OpenGL.GLUT import *
 from OpenGL.GLU import *
 import math  # radians/sin/cos for camera & movement (not part of OpenGL API)
 
-
+check_commit=True
 # -------------------- GLOBAL VARIABLES --------------------
 # (ALL SHARED STATE GOES HERE)
 # Camera-related variables
