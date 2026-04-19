@@ -2,6 +2,7 @@ from OpenGL.GL import *
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
 import math  # radians/sin/cos for camera & movement (not part of OpenGL API)
+import random
 
 check_commit=True
 # -------------------- GLOBAL VARIABLES --------------------
@@ -31,18 +32,17 @@ side_cam_pitch = 15.0
 side_cam_distance = 380.0  # Closer camera so the UFO reads larger vs the field
 
 # COW STATE
-# cows = []  # list of cow positions
-# cow_speeds = []
-# cow_colors = []
+cows = []  # list of dictionaries containing cow attributes
 
 # GAME STATE
-# score = 0
+score = 0
 # high_score = 0
 # game_over = False
 
 # BEAM STATE
-# beam_on = False
-# beam_radius = 0
+beam_on = False
+beam_radius = 0
+beam_disabled_timer = 0.0
 
 # HEALTH / ULTIMATE (Kabbo)
 # ufo_health = 100
@@ -185,11 +185,14 @@ def mouseListener(button, state, x, y):
     """
     Handles mouse inputs for firing bullets (left click) and toggling camera mode (right click).
     """
-        # # Left mouse button fires a bullet
-        # if button == GLUT_LEFT_BUTTON and state == GLUT_DOWN:
+    global beam_on
+    
+    # # Left mouse button fires a bullet
+    # if button == GLUT_LEFT_BUTTON and state == GLUT_DOWN:
 
-        # # Right mouse button toggles camera tracking mode
-        # if button == GLUT_RIGHT_BUTTON and state == GLUT_DOWN:
+    if button == GLUT_RIGHT_BUTTON and state == GLUT_DOWN:
+        if beam_disabled_timer <= 0:
+            beam_on = not beam_on
 
 
 def setupCamera():
@@ -410,15 +413,144 @@ def draw_ufo():
 #                    SARJIL HASAN
 # =========================================================
 
+def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
+    """Draws a smoother cow standing on the ground"""
+    glPushMatrix()
+    glTranslatef(x, y, z)
+    glRotatef(angle, 0, 0, 1) # Face the direction of movement
+    
+    # Cow Body (using a stretched sphere for a smoother shape)
+    glColor3f(color[0], color[1], color[2])
+    glPushMatrix()
+    glTranslatef(0, 0, 12) # Elevate body above ground
+    
+    if is_obstacle:
+        # Obstacle cow has a jagged/sharp body using cube and bigger size to be distinct
+        glScalef(2.0, 1.5, 1.5)
+        glutSolidCube(8)
+    else:
+        glScalef(1.8, 1.0, 1.0)
+        gluSphere(gluNewQuadric(), 7, 16, 16)
+    glPopMatrix()
+    
+    # Cow Head (Main head and snout)
+    glPushMatrix()
+    glTranslatef(10, 0, 17) # Head position
+    glColor3f(color[0], color[1], color[2])
+    
+    if is_obstacle:
+        glutSolidCube(6) # Main head
+        # Snout
+        glTranslatef(3.5, 0, -1)
+        glColor3f(max(0, color[0]-0.2), max(0, color[1]-0.2), max(0, color[2]-0.2))
+        glutSolidCube(4.5)
+    else:
+        gluSphere(gluNewQuadric(), 4.5, 16, 16) # Main head
+        # Snout
+        glTranslatef(3.5, 0, -1)
+        glColor3f(max(0, color[0]-0.2), max(0, color[1]-0.2), max(0, color[2]-0.2)) # Slightly darker snout
+        gluSphere(gluNewQuadric(), 3.5, 16, 16)
+    glPopMatrix()
+
+    # Cow Tail
+    glColor3f(0.2, 0.2, 0.2)
+    glPushMatrix()
+    glTranslatef(-11, 0, 12)
+    glRotatef(-130, 0, 1, 0) # Rotate to point backwards and downwards
+    if is_obstacle:
+        glutSolidCube(1.5)
+    else:
+        gluCylinder(gluNewQuadric(), 1.0, 0.2, 8, 10, 10)
+    glPopMatrix()
+    
+    # Cow Legs (using cylinders for a smoother look)
+    glColor3f(0.2, 0.2, 0.2) # Dark legs
+    for lx in [-6, 6]:
+        for ly in [-3.5, 3.5]:
+            glPushMatrix()
+            glTranslatef(lx, ly, 10)
+            glRotatef(180, 1, 0, 0) # Point downwards towards the ground (Z=0)
+            if is_obstacle:
+               glutSolidCube(4)
+            else:
+               gluCylinder(gluNewQuadric(), 1.5, 0.8, 10, 10, 10)
+            glPopMatrix()
+            
+    glPopMatrix()
+
 # ---------------- TRACTOR BEAM SYSTEM ---------------------
 # Controls:
 # - Right click toggles beam
 # - Beam size depends on UFO height
 # - Abduction if cow inside beam
 
-# PUT CODE HERE:
-# def update_beam():
-#     pass
+def update_beam(dt):
+    global beam_on, beam_radius, score, beam_disabled_timer
+    
+    if beam_disabled_timer > 0:
+        beam_disabled_timer -= dt
+        beam_on = False
+        
+    if not beam_on:
+        beam_radius = 0
+        return
+        
+    # Beam size expands proportional to altitude
+    beam_radius = max(10, ufo_pos[2] * 0.4)
+    
+    # Check abduction
+    cows_to_remove = []
+    
+    for cow in cows:
+        dx = cow["pos"][0] - ufo_pos[0]
+        dy = cow["pos"][1] - ufo_pos[1]
+        dist_sq = dx*dx + dy*dy
+        
+        # Abduct if under beam area
+        if dist_sq <= beam_radius * beam_radius:
+            cows_to_remove.append(cow)
+            if cow["type"] == "obstacle":
+                beam_disabled_timer = 5.0
+                beam_on = False
+            else:
+                score += 1
+            # Note for KABBO: cow["health_value"] contains the value to be added/subtracted 
+            # to health upon abduction. e.g. +1, +10 for special green cow, or -5 for obstacle
+            
+    for cow in cows_to_remove:
+        cows.remove(cow)
+        
+def draw_beam():
+    if not beam_on: return
+    
+    # Needs to be drawn with depth writing disabled or blending if we want transparent fills.
+    # We will use lines to create a wireframe-like conical beam effect.
+    glPushMatrix()
+    glTranslatef(ufo_pos[0], ufo_pos[1], 0)
+    
+    glColor3f(0.0, 1.0, 0.5) 
+    
+    glBegin(GL_LINES)
+    sides = 20
+    for i in range(sides):
+        angle = 2.0 * math.pi * i / sides
+        x = math.cos(angle) * beam_radius
+        y = math.sin(angle) * beam_radius
+        
+        glVertex3f(0, 0, ufo_pos[2] - 10) # Starts from slightly below UFO center
+        glVertex3f(x, y, 0) # Reaches down to ground circle
+    glEnd()
+    
+    # Ground circle outline
+    glBegin(GL_LINE_LOOP)
+    for i in range(sides):
+        angle = 2.0 * math.pi * i / sides
+        x = math.cos(angle) * beam_radius
+        y = math.sin(angle) * beam_radius
+        glVertex3f(x, y, 0)
+    glEnd()
+    
+    glPopMatrix()
 
 
 # ---------------- COW VARIANTS SYSTEM ---------------------
@@ -426,10 +558,72 @@ def draw_ufo():
 # - Speed differences
 # - Special abilities (slow cows, +health cows)
 
-# PUT CODE HERE:
-# def create_cow_variant():
-#     pass
+def create_cow_variant():
+    """Builds a dictionary for a newly spawned cow with random traits"""
+    x = random.uniform(-GRID_LENGTH + 20, GRID_LENGTH - 20)
+    y = random.uniform(-GRID_LENGTH + 20, GRID_LENGTH - 20)
+    z = 0.0 # Standard ground level
+    
+    base_speed = 30.0
+    angle = random.uniform(0, 360)
+    
+    # Count current special cows to maintain ratio
+    num_health = sum(1 for c in cows if c["type"] == "health")
+    num_slow = sum(1 for c in cows if c["type"] == "slow_time")
+    num_obstacle = sum(1 for c in cows if c["type"] == "obstacle")
+    
+    # Allow max 20% of current cows (minimum 1) for each special type
+    total_cows = max(len(cows), 1)
+    max_special = max(1, int(total_cows * 0.20))
 
+    roll = random.random()
+    
+    if roll < 0.10 and num_health < max_special:
+        # 10% Health cow (Neon Green) -> grants +10 health
+        c_type = "health"
+        color = (0.2, 0.9, 0.2)
+        speed = base_speed * random.uniform(0.9, 1.1)
+        health_val = 10
+    elif roll < 0.20 and num_slow < max_special:
+        # 10% Slow-time cow (Soft Blue) -> slows other cows temporarily
+        c_type = "slow_time"
+        color = (0.2, 0.5, 0.9)
+        speed = base_speed * random.uniform(0.9, 1.1)
+        health_val = 1
+    elif roll < 0.30 and num_obstacle < max_special:
+        # 10% Obstacle cow (Bright Red, uniquely blocky) -> disables beam for 5s
+        c_type = "obstacle"
+        color = (1.0, 0.0, 0.0) # Pure vibrant red, very unique
+        speed = base_speed * random.uniform(0.8, 1.0)
+        health_val = -5  # Negative health impact
+    elif roll < 0.45:
+        # 15% Fast cow (Orange hue)
+        c_type = "fast"
+        color = (0.8, 0.4, 0.1)
+        speed = base_speed * random.uniform(1.8, 2.5)
+        health_val = 1
+    else:
+        # 55% Normal cow (White or Brown)
+        c_type = "normal"
+        color = (1.0, 1.0, 1.0) if random.random() > 0.3 else (0.55, 0.27, 0.07)
+        speed = base_speed * random.uniform(0.8, 1.2)
+        health_val = 1
+
+    return {
+        "pos": [x, y, z],
+        "color": color,
+        "speed": speed,
+        "type": c_type,
+        "health_value": health_val,
+        "angle": angle
+    }
+
+def init_initial_cows():
+    """Initializes 10 completely random variant cows to play area."""
+    global cows
+    cows.clear()
+    for _ in range(10):
+        cows.append(create_cow_variant())
 
 # ---------------- DAY / NIGHT SYSTEM ----------------------
 # - Auto toggle based on time or score
@@ -497,7 +691,9 @@ def idle():
     Idle function that runs continuously:
     - Triggers screen redraw for real-time updates.
     """
-    move_ufo(0.016)
+    dt = 0.016
+    move_ufo(dt)
+    update_beam(dt)
     glutPostRedisplay()
 
 
@@ -517,10 +713,19 @@ def showScreen():
     draw_grid()
 
     # Display game info text at a fixed screen position
-    draw_text(10, 770, f"A Random Fixed Position Text")
-    draw_text(10, 740, f"See how the position and variable change?: {rand_var}")
+    if beam_disabled_timer > 0:
+        draw_text(10, 770, f"Score: {score}  |  Beam Disabled! ({int(beam_disabled_timer)}s)")
+    else:
+        draw_text(10, 770, f"Score: {score}  |  Beam {'ON' if beam_on else 'OFF'}")
+        
+    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
 
+    draw_beam()
     draw_ufo()
+    
+    for cow in cows:
+        pos = cow["pos"]
+        draw_cow(pos[0], pos[1], pos[2], cow["color"], cow["angle"], is_obstacle=(cow["type"] == "obstacle"))
 
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
@@ -533,6 +738,8 @@ def main():
     glutInitWindowSize(800, 640)  # Window size
     glutInitWindowPosition(0, 0)  # Window position
     wind = glutCreateWindow(b"3D OpenGL Intro")  # Create the window
+
+    init_initial_cows()
 
     glutDisplayFunc(showScreen)  # Register display function
     glutKeyboardFunc(keyboardListener)  # Register keyboard listener
