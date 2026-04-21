@@ -36,8 +36,9 @@ cows = []  # list of dictionaries containing cow attributes
 
 # GAME STATE
 score = 0
-# high_score = 0
-# game_over = False
+MAX_UFO_HEALTH = 100
+ufo_health = MAX_UFO_HEALTH
+game_over = False
 
 # BEAM STATE
 beam_on = False
@@ -47,6 +48,11 @@ beam_disabled_timer = 0.0
 # HEALTH / ULTIMATE (Kabbo)
 # ufo_health = 100
 # ultimate_charge = 0
+
+RESTART_BUTTON_X1 = 850
+RESTART_BUTTON_Y1 = 750
+RESTART_BUTTON_X2 = 985
+RESTART_BUTTON_Y2 = 785
 
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
@@ -111,8 +117,11 @@ def keyboardListener(key, x, y):
         return
 
     if k == b'r':
-        ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
-        ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
+        reset_game()
+        return
+
+    # Freeze UFO controls when game has ended
+    if game_over:
         return
 
     accel = ufo_speed * 55.0
@@ -186,12 +195,22 @@ def mouseListener(button, state, x, y):
     Handles mouse inputs for firing bullets (left click) and toggling camera mode (right click).
     """
     global beam_on
-    
-    # # Left mouse button fires a bullet
-    # if button == GLUT_LEFT_BUTTON and state == GLUT_DOWN:
 
-    if button == GLUT_RIGHT_BUTTON and state == GLUT_DOWN:
-        if beam_disabled_timer <= 0:
+    if state != GLUT_DOWN:
+        return
+
+    # Check restart button click first
+    if button == GLUT_LEFT_BUTTON:
+        screen_x = x * (1000.0 / 800.0)
+        screen_y = 800.0 - (y * (800.0 / 640.0))
+
+        if RESTART_BUTTON_X1 <= screen_x <= RESTART_BUTTON_X2 and RESTART_BUTTON_Y1 <= screen_y <= RESTART_BUTTON_Y2:
+            reset_game()
+            return
+
+    if button == GLUT_RIGHT_BUTTON:
+        # Tractor beam disabled during game over
+        if (not game_over) and beam_disabled_timer <= 0:
             beam_on = not beam_on
 
 
@@ -239,6 +258,12 @@ def setupCamera():
 # - boundary check (UFO cannot leave map)
 
 def move_ufo(dt):
+
+    if game_over:
+        ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
+        return
+
+
     # Smooth movement update from current velocity
     ufo_pos[0] += ufo_vel[0] * dt
     ufo_pos[1] += ufo_vel[1] * dt
@@ -486,7 +511,13 @@ def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
 
 def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
+    global ufo_health, game_over
     
+    if game_over:
+        beam_on = False
+        beam_radius = 0
+        return
+
     if beam_disabled_timer > 0:
         beam_disabled_timer -= dt
         beam_on = False
@@ -681,9 +712,64 @@ def init_initial_cows():
 # - ESC = pause/play
 # - UI buttons (optional mouse)
 
-# PUT CODE HERE:
-# def game_controls():
-#     pass
+def reset_game():
+    global score, beam_on, beam_radius, beam_disabled_timer
+    global camera_mode, side_cam_yaw, side_cam_pitch
+    global ufo_health, game_over
+
+    ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
+    ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
+    score = 0
+    beam_on = False
+    beam_radius = 0
+    beam_disabled_timer = 0.0
+    camera_mode = SIDE_VIEW
+    side_cam_yaw = -42.0
+    side_cam_pitch = 15.0
+    ufo_health = MAX_UFO_HEALTH
+    game_over = False
+    init_initial_cows()
+
+def draw_restart_button():
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, 1000, 0, 800)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+    glColor3f(0.18, 0.18, 0.18)
+    glBegin(GL_QUADS)
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y1)
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y1)
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y2)
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y2)
+    glEnd()
+
+    glColor3f(0.95, 0.95, 0.95)
+    glBegin(GL_LINES)
+    # Bottom edge
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y1)
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y1)
+    # Right edge
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y1)
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y2)
+    # Top edge
+    glVertex2f(RESTART_BUTTON_X2, RESTART_BUTTON_Y2)
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y2)
+    # Left edge
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y2)
+    glVertex2f(RESTART_BUTTON_X1, RESTART_BUTTON_Y1)
+    glEnd()
+
+    draw_text(RESTART_BUTTON_X1 + 15, RESTART_BUTTON_Y1 + 10, "RESTART")
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
 
 
 def idle():
@@ -717,9 +803,15 @@ def showScreen():
         draw_text(10, 770, f"Score: {score}  |  Beam Disabled! ({int(beam_disabled_timer)}s)")
     else:
         draw_text(10, 770, f"Score: {score}  |  Beam {'ON' if beam_on else 'OFF'}")
+    
+    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
+    draw_text(10, 710, f"UFO Health: {ufo_health}/{MAX_UFO_HEALTH}")
+    
+    if game_over:
+        draw_text(330, 770, "GAME OVER - Press R or click RESTART")
         
     draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
-
+    draw_restart_button()
     draw_beam()
     draw_ufo()
     
