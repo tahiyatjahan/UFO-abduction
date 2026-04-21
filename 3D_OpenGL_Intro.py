@@ -545,8 +545,22 @@ def update_beam(dt):
                 beam_on = False
             else:
                 score += 1
-            # Note for KABBO: cow["health_value"] contains the value to be added/subtracted 
-            # to health upon abduction. e.g. +1, +10 for special green cow, or -5 for obstacle
+            
+            # Health rule: abducted cow affects UFO health
+
+            #!!!!!!!!!!!!UPDATE WHEN COW DICTIONARY IS UPDATED
+            
+            ufo_health += 10
+            if ufo_health > MAX_UFO_HEALTH:
+                ufo_health = MAX_UFO_HEALTH
+
+            if ufo_health <= 0:
+                ufo_health = 0
+                game_over = True
+                beam_on = False
+                beam_radius = 0
+                break
+
             
     for cow in cows_to_remove:
         cows.remove(cow)
@@ -771,12 +785,117 @@ def draw_restart_button():
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
 
+def draw_health_bar():
+    ratio = float(ufo_health) / float(MAX_UFO_HEALTH)
+    if ratio < 0.0:
+        ratio = 0.0
+    if ratio > 1.0:
+        ratio = 1.0
+
+    if ratio <= 0.15:
+        fill_color = (1.0, 0.1, 0.1)   # red
+    elif ratio <= 0.50:
+        fill_color = (1.0, 0.9, 0.1)   # yellow
+    else:
+        fill_color = (0.1, 0.9, 0.1)   # green
+
+    # Fixed frame (right side)
+    frame_cx = 970.0
+    frame_cy = 400.0
+    frame_w = 34.0
+    frame_h = 300.0
+    frame_t = 5.0
+
+    # Inner fill area
+    inner_w = 18.0
+    inner_h = 268.0
+    inner_bottom = frame_cy - inner_h * 0.5
+    fill_h = inner_h * ratio
+
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, 1000, 0, 800)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+
+    # Optional dark inner background so empty bar is visible
+    glColor3f(0.08, 0.08, 0.08)
+    glPushMatrix()
+    glTranslatef(frame_cx, frame_cy, 0.0)
+    glScalef(inner_w, inner_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Light-blue fixed border (4 cubes)
+    glColor3f(0.60, 0.85, 1.00)
+
+    glPushMatrix()  # left
+    glTranslatef(frame_cx - frame_w * 0.5 + frame_t * 0.5, frame_cy, 0.0)
+    glScalef(frame_t, frame_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # right
+    glTranslatef(frame_cx + frame_w * 0.5 - frame_t * 0.5, frame_cy, 0.0)
+    glScalef(frame_t, frame_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # top
+    glTranslatef(frame_cx, frame_cy + frame_h * 0.5 - frame_t * 0.5, 0.0)
+    glScalef(frame_w, frame_t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # bottom
+    glTranslatef(frame_cx, frame_cy - frame_h * 0.5 + frame_t * 0.5, 0.0)
+    glScalef(frame_w, frame_t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Inner actual bar as cylinder, grows from bottom
+    if fill_h > 0.0:
+        glColor3f(fill_color[0], fill_color[1], fill_color[2])
+
+        glPushMatrix()
+        glTranslatef(frame_cx, inner_bottom, 0.0)
+        glRotatef(-90.0, 1.0, 0.0, 0.0)
+
+        # Keep screen-depth very thin so it is not clipped by gluOrtho2D near/far
+        # local x -> screen x (bar width), local y -> screen z (depth), local z -> screen y (bar height)
+        glScalef(inner_w * 0.5, 0.15, fill_h)
+        gluCylinder(gluNewQuadric(), 1.0, 1.0, 1.0, 24, 1)
+        glPopMatrix()
+
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
 
 def idle():
     """
     Idle function that runs continuously:
     - Triggers screen redraw for real-time updates.
     """
+    global ufo_health, game_over, beam_on
+
+    if not game_over:
+        if not beam_on:
+            ufo_health -= 0.01
+        else:
+            ufo_health -= 0.03 #if beam is on then health decreases more
+
+        if ufo_health <= 0:
+            ufo_health = 0
+            game_over = True
+            beam_on = False
+
     dt = 0.016
     move_ufo(dt)
     update_beam(dt)
@@ -804,20 +923,21 @@ def showScreen():
     else:
         draw_text(10, 770, f"Score: {score}  |  Beam {'ON' if beam_on else 'OFF'}")
     
-    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
-    draw_text(10, 710, f"UFO Health: {ufo_health}/{MAX_UFO_HEALTH}")
     
     if game_over:
         draw_text(330, 770, "GAME OVER - Press R or click RESTART")
         
-    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
-    draw_restart_button()
     draw_beam()
     draw_ufo()
     
     for cow in cows:
         pos = cow["pos"]
         draw_cow(pos[0], pos[1], pos[2], cow["color"], cow["angle"], is_obstacle=(cow["type"] == "obstacle"))
+
+
+    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
+    draw_health_bar()
+    draw_restart_button()
 
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
