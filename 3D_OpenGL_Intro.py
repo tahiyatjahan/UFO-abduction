@@ -55,6 +55,13 @@ RESTART_BUTTON_Y1 = 750
 RESTART_BUTTON_X2 = 985
 RESTART_BUTTON_Y2 = 785
 
+PAUSE_BUTTON_X1 = 700
+PAUSE_BUTTON_Y1 = 750
+PAUSE_BUTTON_X2 = 835
+PAUSE_BUTTON_Y2 = 785
+
+game_paused = False
+
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
     glColor3f(1,1,1)
@@ -113,15 +120,24 @@ def keyboardListener(key, x, y):
     global camera_mode
     k = key.lower()
 
-    if k == b'c':
-        camera_mode = TOP_VIEW if camera_mode == SIDE_VIEW else SIDE_VIEW
-        return
-
+    # Restart always works
     if k == b'r':
         reset_game()
         return
 
-    # Freeze UFO controls when game has ended
+    # ESC toggles pause/play
+    if k == b'\x1b':
+        toggle_pause()
+        return
+
+    # While paused, ignore everything else
+    if game_paused:
+        return
+
+    if k == b'c':
+        camera_mode = TOP_VIEW if camera_mode == SIDE_VIEW else SIDE_VIEW
+        return
+
     if game_over:
         return
 
@@ -176,6 +192,10 @@ def specialKeyListener(key, x, y):
     Handles special key inputs (arrow keys) for adjusting the camera angle and height.
     """
     global side_cam_yaw, side_cam_pitch
+
+    if game_paused:
+        return
+
     if camera_mode != SIDE_VIEW:
         return
 
@@ -208,9 +228,15 @@ def mouseListener(button, state, x, y):
         if RESTART_BUTTON_X1 <= screen_x <= RESTART_BUTTON_X2 and RESTART_BUTTON_Y1 <= screen_y <= RESTART_BUTTON_Y2:
             reset_game()
             return
-
+        
+        # Pause/play toggle button
+        if PAUSE_BUTTON_X1 <= screen_x <= PAUSE_BUTTON_X2 and PAUSE_BUTTON_Y1 <= screen_y <= PAUSE_BUTTON_Y2:
+            toggle_pause()
+            return
+        
     if button == GLUT_RIGHT_BUTTON:
-        # Tractor beam disabled during game over
+        if game_paused:
+            return
         if (not game_over) and beam_disabled_timer <= 0:
             beam_on = not beam_on
 
@@ -514,6 +540,15 @@ def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
     global ufo_health, game_over, last_abducted_msg
     
+    # While paused, freeze beam logic but keep current visual state
+    if game_paused:
+        return
+
+    if game_over:
+        beam_on = False
+        beam_radius = 0
+        return
+    
     if game_over:
         beam_on = False
         beam_radius = 0
@@ -756,7 +791,7 @@ def init_initial_cows():
 def reset_game():
     global score, beam_on, beam_radius, beam_disabled_timer
     global camera_mode, side_cam_yaw, side_cam_pitch
-    global ufo_health, game_over, last_abducted_msg
+    global ufo_health, game_over, last_abducted_msg, game_paused
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -769,8 +804,18 @@ def reset_game():
     side_cam_pitch = 15.0
     ufo_health = MAX_UFO_HEALTH
     game_over = False
+    game_paused = False
     last_abducted_msg = "None"
     init_initial_cows()
+
+def toggle_pause():
+    global game_paused
+    game_paused = not game_paused
+
+    # Freeze movement immediately when pausing, but do not change beam state
+    if game_paused:
+        ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
+
 
 def draw_restart_button():
     glMatrixMode(GL_PROJECTION)
@@ -812,6 +857,119 @@ def draw_restart_button():
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
+
+def draw_play_pause_button():
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, 1000, 0, 800)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+    cx = (PAUSE_BUTTON_X1 + PAUSE_BUTTON_X2) * 0.5
+    cy = (PAUSE_BUTTON_Y1 + PAUSE_BUTTON_Y2) * 0.5
+    w = (PAUSE_BUTTON_X2 - PAUSE_BUTTON_X1)
+    h = (PAUSE_BUTTON_Y2 - PAUSE_BUTTON_Y1)
+
+    # Button body
+    glColor3f(0.18, 0.18, 0.18)
+    glPushMatrix()
+    glTranslatef(cx, cy, 0.0)
+    glScalef(w, h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Border (4 cubes)
+    glColor3f(0.95, 0.95, 0.95)
+    t = 2.5
+
+    glPushMatrix()  # left
+    glTranslatef(PAUSE_BUTTON_X1 + t * 0.5, cy, 0.0)
+    glScalef(t, h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # right
+    glTranslatef(PAUSE_BUTTON_X2 - t * 0.5, cy, 0.0)
+    glScalef(t, h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # top
+    glTranslatef(cx, PAUSE_BUTTON_Y2 - t * 0.5, 0.0)
+    glScalef(w, t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # bottom
+    glTranslatef(cx, PAUSE_BUTTON_Y1 + t * 0.5, 0.0)
+    glScalef(w, t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Icon
+    glColor3f(1.0, 1.0, 1.0)
+
+    if game_paused:
+        
+        tri_size = 18.0
+        tri_thickness = 2.6
+
+        # Rotate the whole triangle icon 90 degrees clockwise around button center
+        glPushMatrix()
+        glTranslatef(cx, cy, 0.0)
+        glRotatef(-90.0, 0.0, 0.0, 1.0)
+        
+        # Bottom edge
+        glPushMatrix()
+        glTranslatef(0.0, -7.0, 0.0)
+        glScalef(tri_size, tri_thickness, 0.08)
+        glutSolidCube(1.0)
+        glPopMatrix()
+        
+        # Left diagonal edge
+        glPushMatrix()
+        glTranslatef(-4.8, 1.5, 0.0)
+        glRotatef(60.0, 0.0, 0.0, 1.0)
+        glScalef(tri_size * 0.93, tri_thickness, 0.08)
+        glutSolidCube(1.0)
+        glPopMatrix()
+        
+        # Right diagonal edge
+        glPushMatrix()
+        glTranslatef(4.8, 1.5, 0.0)
+        glRotatef(-60.0, 0.0, 0.0, 1.0)
+        glScalef(tri_size * 0.93, tri_thickness, 0.08)
+        glutSolidCube(1.0)
+        glPopMatrix()
+        
+        glPopMatrix()
+
+    else:
+        # PAUSE icon (two vertical bars)
+        bar_w = 7.0
+        bar_h = 22.0
+        gap = 8.0
+
+        glPushMatrix()
+        glTranslatef(cx - gap, cy, 0.0)
+        glScalef(bar_w, bar_h, 0.08)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+        glPushMatrix()
+        glTranslatef(cx + gap, cy, 0.0)
+        glScalef(bar_w, bar_h, 0.08)
+        glutSolidCube(1.0)
+        glPopMatrix()
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
 
 def draw_health_bar():
     ratio = float(ufo_health) / float(MAX_UFO_HEALTH)
@@ -907,26 +1065,24 @@ def draw_health_bar():
 
 
 def idle():
-    """
-    Idle function that runs continuously:
-    - Triggers screen redraw for real-time updates.
-    """
     global ufo_health, game_over, beam_on
 
-    if not game_over:
-        if not beam_on:
-            ufo_health -= 0.01
-        else:
-            ufo_health -= 0.03 #if beam is on then health decreases more
+    if not game_paused:
+        if not game_over:
+            if not beam_on:
+                ufo_health -= 0.01
+            else:
+                ufo_health -= 0.03
 
-        if ufo_health <= 0:
-            ufo_health = 0
-            game_over = True
-            beam_on = False
+            if ufo_health <= 0:
+                ufo_health = 0
+                game_over = True
+                beam_on = False
 
-    dt = 0.016
-    move_ufo(dt)
-    update_beam(dt)
+        dt = 0.016
+        move_ufo(dt)
+        update_beam(dt)
+
     glutPostRedisplay()
 
 
@@ -967,7 +1123,10 @@ def showScreen():
 
     draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
     draw_health_bar()
+    draw_play_pause_button()
     draw_restart_button()
+    if game_paused:
+        draw_text(430, 770, "PAUSED")
 
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
