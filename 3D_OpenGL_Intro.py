@@ -523,31 +523,45 @@ def update_beam(dt):
 def draw_beam():
     if not beam_on: return
     
-    # Needs to be drawn with depth writing disabled or blending if we want transparent fills.
-    # We will use lines to create a wireframe-like conical beam effect.
+    # We can only use GL_POINTS and GL_QUADS per the template.
+    # Using GL_POINTS to approximate lines for the tractor beam.
     glPushMatrix()
     glTranslatef(ufo_pos[0], ufo_pos[1], 0)
     
     glColor3f(0.0, 1.0, 0.5) 
+    glPointSize(2.0)
     
-    glBegin(GL_LINES)
+    glBegin(GL_POINTS)
     sides = 20
     for i in range(sides):
         angle = 2.0 * math.pi * i / sides
-        x = math.cos(angle) * beam_radius
-        y = math.sin(angle) * beam_radius
+        ground_x = math.cos(angle) * beam_radius
+        ground_y = math.sin(angle) * beam_radius
         
-        glVertex3f(0, 0, ufo_pos[2] - 10) # Starts from slightly below UFO center
-        glVertex3f(x, y, 0) # Reaches down to ground circle
-    glEnd()
-    
-    # Ground circle outline
-    glBegin(GL_LINE_LOOP)
-    for i in range(sides):
-        angle = 2.0 * math.pi * i / sides
-        x = math.cos(angle) * beam_radius
-        y = math.sin(angle) * beam_radius
-        glVertex3f(x, y, 0)
+        ufo_z = ufo_pos[2] - 10
+        
+        # 1. Simulate the vertical cone lines with points
+        steps = max(1, int(ufo_z / 4.0))
+        for j in range(steps + 1):
+            t = j / float(steps) # t goes 0 to 1
+            # Interpolate from (0,0,ufo_z) to (ground_x, ground_y, 0)
+            px = ground_x * t
+            py = ground_y * t
+            pz = ufo_z * (1.0 - t)
+            glVertex3f(px, py, pz)
+            
+        # 2. Simulate the circle outline on the ground with points
+        next_angle = 2.0 * math.pi * (i + 1) / sides
+        next_x = math.cos(next_angle) * beam_radius
+        next_y = math.sin(next_angle) * beam_radius
+        
+        arc_steps = max(1, int(beam_radius / 2.0))
+        for j in range(arc_steps):
+            t = j / float(arc_steps)
+            px = ground_x * (1.0 - t) + next_x * t
+            py = ground_y * (1.0 - t) + next_y * t
+            glVertex3f(px, py, 0)
+            
     glEnd()
     
     glPopMatrix()
