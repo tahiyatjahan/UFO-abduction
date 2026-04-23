@@ -45,6 +45,7 @@ score = 0
 MAX_UFO_HEALTH = 100
 ufo_health = MAX_UFO_HEALTH
 game_over = False
+game_over_reason = "None"
 last_abducted_msg = "None"
 cheat_mode = False
 
@@ -52,9 +53,13 @@ cheat_mode = False
 beam_on = False
 beam_radius = 0
 beam_disabled_timer = 0.0
-ultimate_at = 5 #koto score hoile ultimate unlock hobe
+ULTIMATE_DURATION = 20.0
+ULTIMATE_START_SCORE = 5
+ULTIMATE_SCORE_GROWTH = 2.2
+ULTIMATE_MIN_JUMP = 60
+ultimate_next_score = ULTIMATE_START_SCORE
 ultimate_active = False
-ultimate_timer = 20.0
+ultimate_timer = 0.0
 
 # COW SPEED MODIFIER SYSTEM
 cow_speed_modifier = 1.0
@@ -131,7 +136,7 @@ def keyboardListener(key, x, y):
     """
     Handles keyboard inputs for player movement, gun rotation, camera updates, and cheat mode toggles.
     """
-    global camera_mode, ultimate_at, cheat_mode
+    global camera_mode, ultimate_at, cheat_mode, ultimate_active, beam_on, ultimate_timer
     k = key.lower()
 
     # Restart always works
@@ -153,9 +158,20 @@ def keyboardListener(key, x, y):
         return
     
     if k == b'x':
-        if score >= ultimate_at and not ultimate_active:
-            ultimate()
-        return
+        # If ultimate is active but beam is currently off, X should turn beam back on.
+        if ultimate_active and not beam_on:
+            beam_on = True
+            return
+        else:
+    
+            # Normal toggle behavior.
+            if ultimate_active:
+                ultimate_active = False
+                beam_on = False
+            elif ultimate_timer > 0.0:
+                ultimate_active = True
+                beam_on = True
+            return
 
     if k == b'l':
         cheat_mode = not cheat_mode
@@ -674,7 +690,7 @@ def update_cows():
 
 # PUT CODE HERE:
 def respawn_cows():
-    global last_spawn_time, cow_target_count, game_over, beam_on
+    global last_spawn_time, cow_target_count, game_over, beam_on, game_over_reason
 
     if game_over:
         return
@@ -683,6 +699,7 @@ def respawn_cows():
     if len(cows) >= COW_GAME_OVER_COUNT:
         game_over = True
         beam_on = False
+        game_over_reason = f"Too many cows on map ({COW_GAME_OVER_COUNT})"
         return
 
     now = glutGet(GLUT_ELAPSED_TIME)
@@ -801,6 +818,14 @@ def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
     global ufo_health, game_over, last_abducted_msg
     global cow_speed_timer, cow_speed_modifier
+    global ultimate_next_score, ultimate_timer, game_over_reason
+    
+
+    if not ultimate_active and score >= ultimate_next_score:
+        ultimate_timer = ULTIMATE_DURATION
+        grown_target = int(score * ULTIMATE_SCORE_GROWTH)
+        jump_target = score + ULTIMATE_MIN_JUMP
+        ultimate_next_score = max(grown_target, jump_target)
     
     # While paused, freeze beam logic but keep current visual state
     if game_paused:
@@ -891,6 +916,7 @@ def update_beam(dt):
                 game_over = True
                 beam_on = False
                 beam_radius = 0
+                game_over_reason = "UFO health reached 0"
                 break
 
             
@@ -1038,12 +1064,12 @@ def init_initial_cows():
 # - Massive beam (global abduction)
 # - Triggered by X key
 
-def ultimate():
+"""def ultimate():
     global ultimate_active, ultimate_timer, beam_on, ultimate_at
     ultimate_active = True
     beam_on = True
     ultimate_timer = 20.0
-    ultimate_at += 5
+    ultimate_at += 5"""
 
 # ---------------- ACHIEVEMENTS SYSTEM ----------------------
 # - Track conditions (10 cows, survival, etc.)
@@ -1064,7 +1090,7 @@ def reset_game():
     global camera_mode, side_cam_yaw, side_cam_pitch
     global ufo_health, game_over, last_abducted_msg, game_paused
     global cow_speed_modifier, cow_speed_timer
-    global ultimate_active, ultimate_timer, cheat_mode
+    global ultimate_active, ultimate_timer, cheat_mode, game_over_reason, ultimate_next_score
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -1082,9 +1108,11 @@ def reset_game():
     game_paused = False
     last_abducted_msg = "None"
     ultimate_active = False
-    ultimate_timer = 5.0
+    ultimate_timer = 0.0
+    ultimate_next_score = ULTIMATE_START_SCORE
     cheat_mode = False
     init_initial_cows()
+    game_over_reason = "None"
 
 def toggle_pause():
     global game_paused
@@ -1343,7 +1371,7 @@ def draw_health_bar():
 
 
 def idle():
-    global ufo_health, game_over, beam_on
+    global ufo_health, game_over, beam_on, game_over_reason
     global ultimate_active, ultimate_timer
 
     if not game_paused:
@@ -1364,6 +1392,7 @@ def idle():
                 ufo_health = 0
                 game_over = True
                 beam_on = False
+                game_over_reason = "UFO health reached 0"
 
         dt = 0.016
         move_ufo(dt)
@@ -1380,6 +1409,8 @@ def showScreen():
     - Clears the screen and sets up the camera.
     - Draws everything of the screen
     """
+    global cheat_mode
+    
     # Clear color and depth buffers
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()  # Reset modelview matrix
@@ -1400,6 +1431,7 @@ def showScreen():
         
     draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
     draw_text(10, 710, f"Last Abducted: {last_abducted_msg}")
+    draw_text(10,700, f"{ultimate_timer}")
     draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
     draw_text(10, 650, f"Cows on field: {len(cows)}")
     draw_text(10, 620, f"Cheat Mode: {'ON' if cheat_mode else 'OFF'}")
@@ -1417,7 +1449,7 @@ def showScreen():
     draw_restart_button()
     if game_paused:
         draw_text(430, 770, "PAUSED")
-
+    draw_text(220, 740, f"Reason: {game_over_reason}")
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
 
