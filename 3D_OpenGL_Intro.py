@@ -655,9 +655,10 @@ def respawn_cows():
         return
 
     now = glutGet(GLUT_ELAPSED_TIME)
-    dynamic_interval = COW_RESPAWN_MS - len(cows) * 20
-    if dynamic_interval < 160:
-        dynamic_interval = 160
+    # Slow down field fill so 30-cow game-over is reached later.
+    dynamic_interval = COW_RESPAWN_MS + len(cows) * 35
+    if dynamic_interval < 900:
+        dynamic_interval = 900
 
     spawned_this_tick = 0
     # Keep adding cows continuously over time.
@@ -669,14 +670,14 @@ def respawn_cows():
     # If a beam abducted many cows quickly, refill toward current progression target.
     if len(cows) < cow_target_count:
         refill_batch = cow_target_count - len(cows)
-        if refill_batch > 4:
-            refill_batch = 4
+        if refill_batch > 2:
+            refill_batch = 2
         for _ in range(refill_batch):
             _spawn_cow_in_section()
 
     # Progress target count gradually up to game-over threshold.
     if spawned_this_tick > 0 and cow_target_count < COW_GAME_OVER_COUNT:
-        cow_target_count += spawned_this_tick
+        cow_target_count += 1
         if cow_target_count > COW_GAME_OVER_COUNT:
             cow_target_count = COW_GAME_OVER_COUNT
 
