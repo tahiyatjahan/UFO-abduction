@@ -46,6 +46,7 @@ MAX_UFO_HEALTH = 100
 ufo_health = MAX_UFO_HEALTH
 game_over = False
 last_abducted_msg = "None"
+cheat_mode = False
 
 # BEAM STATE
 beam_on = False
@@ -130,7 +131,7 @@ def keyboardListener(key, x, y):
     """
     Handles keyboard inputs for player movement, gun rotation, camera updates, and cheat mode toggles.
     """
-    global camera_mode, ultimate_at
+    global camera_mode, ultimate_at, cheat_mode
     k = key.lower()
 
     # Restart always works
@@ -154,6 +155,10 @@ def keyboardListener(key, x, y):
     if k == b'x':
         if score >= ultimate_at and not ultimate_active:
             ultimate()
+        return
+
+    if k == b'l':
+        cheat_mode = not cheat_mode
         return
 
     if game_over:
@@ -303,11 +308,37 @@ def setupCamera():
 # - boundary check (UFO cannot leave map)
 
 def move_ufo(dt):
+    global beam_on, beam_disabled_timer
 
     if game_over:
         ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
         return
 
+    if cheat_mode:
+        if beam_disabled_timer > 0:
+            ufo_vel[0], ufo_vel[1] = 0.0, 0.0
+        else:
+            target_cow = None
+            min_dist = float('inf')
+            
+            for cow in cows:
+                if cow["type"] != "obstacle":
+                    dx = cow["pos"][0] - ufo_pos[0]
+                    dy = cow["pos"][1] - ufo_pos[1]
+                    dist_sq = dx*dx + dy*dy
+                    if dist_sq < min_dist:
+                        min_dist = dist_sq
+                        target_cow = cow
+                        
+            if target_cow:
+                beam_on = True
+                dx = target_cow["pos"][0] - ufo_pos[0]
+                dy = target_cow["pos"][1] - ufo_pos[1]
+                dist = (dx*dx + dy*dy) ** 0.5
+                if dist > 0.001:
+                    follow_speed = ufo_speed * 1.8
+                    ufo_vel[0] = (dx / dist) * follow_speed
+                    ufo_vel[1] = (dy / dist) * follow_speed
 
     # Smooth movement update from current velocity
     ufo_pos[0] += ufo_vel[0] * dt
@@ -1033,7 +1064,7 @@ def reset_game():
     global camera_mode, side_cam_yaw, side_cam_pitch
     global ufo_health, game_over, last_abducted_msg, game_paused
     global cow_speed_modifier, cow_speed_timer
-    global ultimate_active, ultimate_timer
+    global ultimate_active, ultimate_timer, cheat_mode
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -1052,6 +1083,7 @@ def reset_game():
     last_abducted_msg = "None"
     ultimate_active = False
     ultimate_timer = 5.0
+    cheat_mode = False
     init_initial_cows()
 
 def toggle_pause():
@@ -1370,6 +1402,7 @@ def showScreen():
     draw_text(10, 710, f"Last Abducted: {last_abducted_msg}")
     draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
     draw_text(10, 650, f"Cows on field: {len(cows)}")
+    draw_text(10, 620, f"Cheat Mode: {'ON' if cheat_mode else 'OFF'}")
         
     draw_beam()
     draw_ufo()
