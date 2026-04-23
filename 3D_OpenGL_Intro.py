@@ -817,7 +817,7 @@ def create_cow_variant():
         c_type = "health"
         color = (0.2, 0.9, 0.2)
         speed = base_speed * random.uniform(0.9, 1.1)
-        health_val = 10
+        health_val = 25
     elif roll < 0.20 and num_slow < max_special:
         # 10% Slow-time cow (Soft Blue) -> slows other cows temporarily
         c_type = "slow_time"
