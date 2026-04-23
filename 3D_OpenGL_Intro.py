@@ -457,6 +457,8 @@ def draw_ufo():
 # - Stay inside map boundaries
 
 # PUT CODE HERE:
+COW_GAME_OVER_COUNT = 30
+
 def next_seed():
     global cow_seed
     cow_seed = (1103515245 * cow_seed + 12345) % (2**31)
@@ -515,7 +517,8 @@ def _spawn_cow_in_section():
         "dx": dx,
         "dy": dy,
         "target_x": float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120)),
-        "target_y": float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+        "target_y": float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120)),
+        "escape_lock": 0.0
     })
 
 
@@ -527,26 +530,67 @@ def update_cows():
         cow_speed_timer -= dt
         if cow_speed_timer <= 0:
             cow_speed_modifier = 1.0
-            
+
+    # More cows on field => globally faster movement.
+    crowd_speed_boost = 1.0 + (len(cows) / float(COW_GAME_OVER_COUNT))
+
     for cow in cows:
         # Initialize missing state for older cows
         if "target_x" not in cow or "target_y" not in cow:
             cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
             cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+        if "escape_lock" not in cow:
+            cow["escape_lock"] = 0.0
+        if cow["escape_lock"] > 0.0:
+            cow["escape_lock"] -= dt
 
         vx = cow["target_x"] - cow["pos"][0]
         vy = cow["target_y"] - cow["pos"][1]
         dist = (vx * vx + vy * vy) ** 0.5
 
         # Pick a fresh roaming point when target is reached or occasionally for variety.
-        if dist < 15.0 or rand_range(0, 1000) < 8:
+        if cow["escape_lock"] <= 0.0 and (dist < 15.0 or rand_range(0, 1000) < 8):
             cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
             cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
             vx = cow["target_x"] - cow["pos"][0]
             vy = cow["target_y"] - cow["pos"][1]
             dist = (vx * vx + vy * vy) ** 0.5
 
-        step = cow["speed"] * cow_speed_modifier * dt
+        # If beam is active and cow is near it, run away in a randomized outward direction.
+        if beam_on and cow["escape_lock"] <= 0.0:
+            bx = cow["pos"][0] - ufo_pos[0]
+            by = cow["pos"][1] - ufo_pos[1]
+            beam_escape_radius = beam_radius + 90.0
+            if (bx * bx + by * by) <= (beam_escape_radius * beam_escape_radius):
+                if bx >= 0:
+                    away_x = 1
+                else:
+                    away_x = -1
+                if by >= 0:
+                    away_y = 1
+                else:
+                    away_y = -1
+                jitter_x = rand_range(-120, 120)
+                jitter_y = rand_range(-120, 120)
+                cow["target_x"] = cow["pos"][0] + away_x * float(rand_range(120, 240)) + float(jitter_x)
+                cow["target_y"] = cow["pos"][1] + away_y * float(rand_range(120, 240)) + float(jitter_y)
+
+                if cow["target_x"] > COW_BOUNDARY:
+                    cow["target_x"] = COW_BOUNDARY
+                elif cow["target_x"] < -COW_BOUNDARY:
+                    cow["target_x"] = -COW_BOUNDARY
+                if cow["target_y"] > COW_BOUNDARY:
+                    cow["target_y"] = COW_BOUNDARY
+                elif cow["target_y"] < -COW_BOUNDARY:
+                    cow["target_y"] = -COW_BOUNDARY
+
+                # Hold this escape target briefly to prevent shake/jitter near beam.
+                cow["escape_lock"] = 0.35
+                vx = cow["target_x"] - cow["pos"][0]
+                vy = cow["target_y"] - cow["pos"][1]
+                dist = (vx * vx + vy * vy) ** 0.5
+
+        step = cow["speed"] * cow_speed_modifier * crowd_speed_boost * dt
         if dist > 0.001:
             cow["pos"][0] += (vx / dist) * step
             cow["pos"][1] += (vy / dist) * step
@@ -591,18 +635,42 @@ def update_cows():
 
 # PUT CODE HERE:
 def respawn_cows():
-    global last_spawn_time, cow_target_count
+    global last_spawn_time, cow_target_count, game_over, beam_on
+
+    if game_over:
+        return
+
+    # If cows overrun the field, stop gameplay and show game-over state.
+    if len(cows) >= COW_GAME_OVER_COUNT:
+        game_over = True
+        beam_on = False
+        return
+
     now = glutGet(GLUT_ELAPSED_TIME)
+    dynamic_interval = COW_RESPAWN_MS - len(cows) * 20
+    if dynamic_interval < 160:
+        dynamic_interval = 160
 
-    # Replenish cows lost by abduction/removal to current target.
-    while len(cows) < cow_target_count:
+    spawned_this_tick = 0
+    # Keep adding cows continuously over time.
+    while (now - last_spawn_time) >= dynamic_interval and len(cows) < COW_GAME_OVER_COUNT:
         _spawn_cow_in_section()
+        last_spawn_time += dynamic_interval
+        spawned_this_tick += 1
 
-    # Periodically add new cows until max cap.
-    if (now - last_spawn_time) >= COW_RESPAWN_MS and cow_target_count < MAX_COWS:
-        cow_target_count += 1
-        _spawn_cow_in_section()
-        last_spawn_time = now
+    # If a beam abducted many cows quickly, refill toward current progression target.
+    if len(cows) < cow_target_count:
+        refill_batch = cow_target_count - len(cows)
+        if refill_batch > 4:
+            refill_batch = 4
+        for _ in range(refill_batch):
+            _spawn_cow_in_section()
+
+    # Progress target count gradually up to game-over threshold.
+    if spawned_this_tick > 0 and cow_target_count < COW_GAME_OVER_COUNT:
+        cow_target_count += spawned_this_tick
+        if cow_target_count > COW_GAME_OVER_COUNT:
+            cow_target_count = COW_GAME_OVER_COUNT
 
 
 def initialize_cows_in_section():
