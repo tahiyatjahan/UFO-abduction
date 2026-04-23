@@ -52,6 +52,10 @@ beam_on = False
 beam_radius = 0
 beam_disabled_timer = 0.0
 
+# COW SPEED MODIFIER SYSTEM
+cow_speed_modifier = 1.0
+cow_speed_timer = 0.0
+
 # HEALTH / ULTIMATE (Kabbo)
 # ufo_health = 100
 # ultimate_charge = 0
@@ -516,7 +520,14 @@ def _spawn_cow_in_section():
 
 
 def update_cows():
+    global cow_speed_timer, cow_speed_modifier
     dt = 0.016
+    
+    if cow_speed_timer > 0:
+        cow_speed_timer -= dt
+        if cow_speed_timer <= 0:
+            cow_speed_modifier = 1.0
+            
     for cow in cows:
         # Initialize missing state for older cows
         if "target_x" not in cow or "target_y" not in cow:
@@ -535,7 +546,7 @@ def update_cows():
             vy = cow["target_y"] - cow["pos"][1]
             dist = (vx * vx + vy * vy) ** 0.5
 
-        step = cow["speed"] * dt
+        step = cow["speed"] * cow_speed_modifier * dt
         if dist > 0.001:
             cow["pos"][0] += (vx / dist) * step
             cow["pos"][1] += (vy / dist) * step
@@ -681,6 +692,7 @@ def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
 def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
     global ufo_health, game_over, last_abducted_msg
+    global cow_speed_timer, cow_speed_modifier
     
     # While paused, freeze beam logic but keep current visual state
     if game_paused:
@@ -728,10 +740,14 @@ def update_beam(dt):
                 last_abducted_msg = "+10 Health Cow"
             elif cow["type"] == "slow_time":
                 score += 1
-                last_abducted_msg = "Slow Timer Cow"
+                cow_speed_modifier = 0.3
+                cow_speed_timer = 6.0
+                last_abducted_msg = "Slow Timer Cow (Cows Slowed 6s)"
             elif cow["type"] == "fast":
                 score += 1
-                last_abducted_msg = "Fast Cow"
+                cow_speed_modifier = 2.0
+                cow_speed_timer = 6.0
+                last_abducted_msg = "Fast Cow (Cows Hasted 6s)"
             else:
                 score += 1
                 last_abducted_msg = "Normal Cow"
@@ -758,46 +774,15 @@ def update_beam(dt):
 def draw_beam():
     if not beam_on: return
     
-    # We can only use GL_POINTS and GL_QUADS per the template.
-    # Using GL_POINTS to approximate lines for the tractor beam.
     glPushMatrix()
     glTranslatef(ufo_pos[0], ufo_pos[1], 0)
     
     glColor3f(0.0, 1.0, 0.5) 
-    glPointSize(2.0)
     
-    glBegin(GL_POINTS)
-    sides = 20
-    for i in range(sides):
-        angle = 2.0 * math.pi * i / sides
-        ground_x = math.cos(angle) * beam_radius
-        ground_y = math.sin(angle) * beam_radius
-        
-        ufo_z = ufo_pos[2] - 10
-        
-        # 1. Simulate the vertical cone lines with points
-        steps = max(1, int(ufo_z / 4.0))
-        for j in range(steps + 1):
-            t = j / float(steps) # t goes 0 to 1
-            # Interpolate from (0,0,ufo_z) to (ground_x, ground_y, 0)
-            px = ground_x * t
-            py = ground_y * t
-            pz = ufo_z * (1.0 - t)
-            glVertex3f(px, py, pz)
-            
-        # 2. Simulate the circle outline on the ground with points
-        next_angle = 2.0 * math.pi * (i + 1) / sides
-        next_x = math.cos(next_angle) * beam_radius
-        next_y = math.sin(next_angle) * beam_radius
-        
-        arc_steps = max(1, int(beam_radius / 2.0))
-        for j in range(arc_steps):
-            t = j / float(arc_steps)
-            px = ground_x * (1.0 - t) + next_x * t
-            py = ground_y * (1.0 - t) + next_y * t
-            glVertex3f(px, py, 0)
-            
-    glEnd()
+    ufo_z = ufo_pos[2] - 10
+    if ufo_z > 0:
+        # Base radius on the ground is beam_radius, top radius near UFO is smaller
+        gluCylinder(gluNewQuadric(), beam_radius, 5.0, ufo_z, 20, 10)
     
     glPopMatrix()
 
@@ -932,6 +917,7 @@ def reset_game():
     global score, beam_on, beam_radius, beam_disabled_timer
     global camera_mode, side_cam_yaw, side_cam_pitch
     global ufo_health, game_over, last_abducted_msg, game_paused
+    global cow_speed_modifier, cow_speed_timer
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -939,6 +925,8 @@ def reset_game():
     beam_on = False
     beam_radius = 0
     beam_disabled_timer = 0.0
+    cow_speed_modifier = 1.0
+    cow_speed_timer = 0.0
     camera_mode = SIDE_VIEW
     side_cam_yaw = -42.0
     side_cam_pitch = 15.0
