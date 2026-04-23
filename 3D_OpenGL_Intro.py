@@ -956,7 +956,7 @@ def create_cow_variant():
         c_type = "health"
         color = (0.2, 0.9, 0.2)
         speed = base_speed * random.uniform(0.9, 1.1)
-        health_val = 10
+        health_val = 25
     elif roll < 0.20 and num_slow < max_special:
         # 10% Slow-time cow (Soft Blue) -> slows other cows temporarily
         c_type = "slow_time"
@@ -1393,12 +1393,14 @@ def showScreen():
     else:
         draw_text(10, 770, f"Score: {score}  |  Beam {'ON' if beam_on else 'OFF'}")
     
-    
     if game_over:
         draw_text(330, 770, "GAME OVER - Press R or click RESTART")
         
+    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
     draw_text(10, 710, f"Last Abducted: {last_abducted_msg}")
     draw_text(10,700, f"{ultimate_timer}")
+    draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
+    draw_text(10, 650, f"Cows on field: {len(cows)}")
         
     draw_beam()
     draw_ufo()
@@ -1408,7 +1410,6 @@ def showScreen():
         draw_cow(pos[0], pos[1], pos[2], cow["color"], cow["angle"], is_obstacle=(cow["type"] == "obstacle"))
 
 
-    draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
     draw_health_bar()
     draw_play_pause_button()
     draw_restart_button()
