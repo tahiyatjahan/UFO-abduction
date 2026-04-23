@@ -51,6 +51,22 @@ cheat_mode = False
 menu_open = False
 game_paused = False
 
+# ACHIEVEMENT STATE
+achievements = [
+    {"id": "first_ult", "title": "Power Overwhelming", "desc": "Activate your ultimate ability.", "unlocked": False},
+    {"id": "cheat_off", "title": "Honest Player", "desc": "Turn off cheat mode.", "unlocked": False},
+    {"id": "score_100", "title": "Century Club", "desc": "Reach a score of 100.", "unlocked": False},
+    {"id": "recovery", "title": "Back from the Brink", "desc": "Recover from <10% health to >50%.", "unlocked": False},
+    {"id": "cows_50", "title": "Cow Catcher", "desc": "Abduct 50 cows.", "unlocked": False},
+    {"id": "cows_100", "title": "Bovine Menace", "desc": "Abduct 100 cows.", "unlocked": False},
+    {"id": "double_disable", "title": "Clumsy Pilot", "desc": "Get beam disabled twice in a row.", "unlocked": False},
+    {"id": "cow_invasion", "title": "Cow Overpopulation", "desc": "Lose the game by letting 30 cows spawn.", "unlocked": False},
+    {"id": "max_alt", "title": "To Infinity...", "desc": "Reach maximum flight altitude.", "unlocked": False},
+    {"id": "max_speed", "title": "Need for Speed", "desc": "Reach maximum UFO speed.", "unlocked": False}
+]
+total_cows_abducted = 0
+consecutive_beam_disables = 0
+health_dropped_low = False
 
 # BEAM STATE
 beam_on = False
@@ -178,10 +194,14 @@ def keyboardListener(key, x, y):
         elif ultimate_amount > 0.0:
             ultimate_active = True
             beam_on = True
+            unlock_achievement("first_ult") # <-- Achievement trigger
         return
 
     if k == b'l':
+        was_cheat = cheat_mode
         cheat_mode = not cheat_mode
+        if was_cheat and not cheat_mode:
+            unlock_achievement("cheat_off") # <-- Achievement trigger
         return
 
     if game_over:
@@ -826,6 +846,8 @@ def update_beam(dt):
     global ufo_health, game_over, last_abducted_msg
     global cow_speed_timer, cow_speed_modifier
     global ultimate_next_score, ultimate_timer, game_over_reason, ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+
 
     # Start recharge when threshold is reached; advance next threshold once.
     if (not ultimate_active) and (score >= ultimate_next_score) and (not ultimate_recharging):
@@ -890,32 +912,42 @@ def update_beam(dt):
             if cow["type"] == "obstacle":
                 if ultimate_active:
                     score += 1
+                    total_cows_abducted += 1
+                    consecutive_beam_disables = 0
                     last_abducted_msg = "Obstacle Cow (Beam not disabled)"
                 else:
                     beam_disabled_timer = 10.0
                     beam_on = False
+                    consecutive_beam_disables += 1
+                    if consecutive_beam_disables >= 2:
+                        unlock_achievement("double_disable") # <-- Achievement trigger
                     last_abducted_msg = "Obstacle Cow (-5 Health/Disabled Beam)"
             elif cow["type"] == "health":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 last_abducted_msg = "+10 Health Cow"
             elif cow["type"] == "slow_time":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 cow_speed_modifier = 0.3
                 cow_speed_timer = 6.0
                 last_abducted_msg = "Slow Timer Cow (Cows Slowed 6s)"
             elif cow["type"] == "fast":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 cow_speed_modifier = 2.0
                 cow_speed_timer = 6.0
                 last_abducted_msg = "Fast Cow (Cows Hasted 6s)"
             else:
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 last_abducted_msg = "Normal Cow"
             
             # Health rule: abducted cow affects UFO health
-
-            #!!!!!!!!!!!!UPDATE WHEN COW DICTIONARY IS UPDATED
-            
             ufo_health += cow["health_value"]
             if ufo_health > MAX_UFO_HEALTH:
                 ufo_health = MAX_UFO_HEALTH
@@ -1084,10 +1116,41 @@ def init_initial_cows():
 # - Track conditions (10 cows, survival, etc.)
 # - Achievement menu UI
 
-# PUT CODE HERE:
-# def check_achievements():
-#     pass
+# ---------------- ACHIEVEMENTS SYSTEM ----------------------
+def unlock_achievement(ach_id):
+    for ach in achievements:
+        if ach["id"] == ach_id and not ach["unlocked"]:
+            ach["unlocked"] = True
+            print(f"Achievement Unlocked: {ach['title']}!")
 
+def check_achievements():
+    global health_dropped_low
+    if score >= 100:
+        unlock_achievement("score_100")
+    if total_cows_abducted >= 50:
+        unlock_achievement("cows_50")
+    if total_cows_abducted >= 100:
+        unlock_achievement("cows_100")
+    
+    # Altitude Check
+    if ufo_pos[2] >= ufo_max_z - 1.0:
+        unlock_achievement("max_alt")
+        
+    # Speed Check
+    speed_xy = (ufo_vel[0]**2 + ufo_vel[1]**2)**0.5
+    if speed_xy >= ufo_speed * 2.1:
+        unlock_achievement("max_speed")
+        
+    # Health Recovery Check
+    health_ratio = ufo_health / MAX_UFO_HEALTH
+    if health_ratio < 0.10:
+        health_dropped_low = True
+    elif health_ratio > 0.50 and health_dropped_low:
+        unlock_achievement("recovery")
+        
+    # Game Over Cow Check
+    if game_over and "Too many cows" in game_over_reason:
+        unlock_achievement("cow_invasion")
 
 # ---------------- GAME CONTROL BUTTONS ---------------------
 # - R = restart game
@@ -1101,6 +1164,11 @@ def reset_game():
     global cow_speed_modifier, cow_speed_timer
     global ultimate_active, ultimate_timer, cheat_mode, game_over_reason, ultimate_next_score
     global ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+
+    total_cows_abducted = 0
+    consecutive_beam_disables = 0
+    health_dropped_low = False
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -1464,6 +1532,8 @@ def draw_ultimate_bar():
 def idle():
     global ufo_health, game_over, beam_on, game_over_reason
     global ultimate_active, ultimate_timer, ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+
 
     if game_paused or menu_open:
         glutPostRedisplay()
@@ -1493,6 +1563,7 @@ def idle():
         update_beam(dt)
         update_cows()
         respawn_cows()
+        check_achievements()
 
     glutPostRedisplay()
 
@@ -1513,9 +1584,23 @@ def showScreen():
     if menu_open:
         glClearColor(0.0, 0.0, 0.0, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        draw_text(420, 400, "MENU")
-        draw_text(330, 360, "Add your menu text here")
-        draw_text(320, 320, "Press ESC to return to game")
+        
+        draw_text(400, 750, "ACHIEVEMENTS")
+        
+        # Display the achievement list
+        y_pos = 680
+        for ach in achievements:
+            if ach["unlocked"]:
+                status = "UNLOCKED"
+                prefix = "[X]"
+            else:
+                status = "LOCKED"
+                prefix = "[ ]"
+                
+            draw_text(150, y_pos, f"{prefix} {ach['title']} ({status}) - {ach['desc']}")
+            y_pos -= 50
+            
+        draw_text(320, 150, "Press ESC to return to game")
         draw_play_pause_button()
         glutSwapBuffers()
         return
