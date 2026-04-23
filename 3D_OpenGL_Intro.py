@@ -18,8 +18,8 @@ rand_var = 423
 # UFO STATE
 ufo_pos = [0.0, 0.0, 220.0]  # x, y, z
 ufo_vel = [0.0, 0.0, 0.0]
-ufo_speed = 200.0
-ufo_z_speed = 180.0
+ufo_speed = 120.0
+ufo_z_speed = 90.0
 ufo_min_z = 60.0
 ufo_max_z = 420.0
 
@@ -33,6 +33,12 @@ side_cam_distance = 380.0  # Closer camera so the UFO reads larger vs the field
 
 # COW STATE
 cows = []  # list of dictionaries containing cow attributes
+MAX_COWS = 6
+COW_RESPAWN_MS = 900
+COW_BOUNDARY = GRID_LENGTH - 50
+last_spawn_time = 0
+cow_seed = rand_var
+cow_target_count = 3
 
 # GAME STATE
 score = 0
@@ -302,7 +308,7 @@ def move_ufo(dt):
     ufo_pos[2] = max(ufo_min_z, min(ufo_pos[2], ufo_max_z))
 
     # Drag for smoother stop
-    drag = max(0.0, 1.0 - 8.0 * dt)
+    drag = max(0.0, 1.0 - 10.0 * dt)
     ufo_vel[0] *= drag
     ufo_vel[1] *= drag
     ufo_vel[2] *= drag
@@ -447,8 +453,124 @@ def draw_ufo():
 # - Stay inside map boundaries
 
 # PUT CODE HERE:
-# def update_cows():
-#     pass
+def next_seed():
+    global cow_seed
+    cow_seed = (1103515245 * cow_seed + 12345) % (2**31)
+    return cow_seed
+
+
+def rand_range(low, high):
+    s = next_seed()
+    return low + (s % (high - low + 1))
+
+
+def _spawn_cow_in_section():
+    # Build cow data here so respawn logic does not depend on external helpers.
+    t = rand_range(0, 99)
+    if t < 10:
+        c_type = "health"
+        color = (0.2, 0.9, 0.2)
+        speed = float(rand_range(24, 34))
+        health_val = 10
+    elif t < 20:
+        c_type = "slow_time"
+        color = (0.2, 0.5, 0.9)
+        speed = float(rand_range(24, 34))
+        health_val = 1
+    elif t < 30:
+        c_type = "obstacle"
+        color = (1.0, 0.0, 0.0)
+        speed = float(rand_range(22, 30))
+        health_val = -5
+    elif t < 45:
+        c_type = "fast"
+        color = (0.8, 0.4, 0.1)
+        speed = float(rand_range(48, 68))
+        health_val = 1
+    else:
+        c_type = "normal"
+        color = (1.0, 1.0, 1.0) if rand_range(0, 99) > 30 else (0.55, 0.27, 0.07)
+        speed = float(rand_range(24, 36))
+        health_val = 1
+
+    dx = rand_range(-1, 1)
+    dy = rand_range(-1, 1)
+    if dx == 0 and dy == 0:
+        dx = 1
+
+    cows.append({
+        "pos": [float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120)),
+                float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120)),
+                0.0],
+        "color": color,
+        "speed": speed,
+        "type": c_type,
+        "health_value": health_val,
+        "angle": float(rand_range(0, 359)),
+        "dir": 1.0,
+        "dx": dx,
+        "dy": dy,
+        "target_x": float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120)),
+        "target_y": float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+    })
+
+
+def update_cows():
+    dt = 0.016
+    for cow in cows:
+        # Initialize missing state for older cows
+        if "target_x" not in cow or "target_y" not in cow:
+            cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+            cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+
+        vx = cow["target_x"] - cow["pos"][0]
+        vy = cow["target_y"] - cow["pos"][1]
+        dist = (vx * vx + vy * vy) ** 0.5
+
+        # Pick a fresh roaming point when target is reached or occasionally for variety.
+        if dist < 15.0 or rand_range(0, 1000) < 8:
+            cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+            cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
+            vx = cow["target_x"] - cow["pos"][0]
+            vy = cow["target_y"] - cow["pos"][1]
+            dist = (vx * vx + vy * vy) ** 0.5
+
+        step = cow["speed"] * dt
+        if dist > 0.001:
+            cow["pos"][0] += (vx / dist) * step
+            cow["pos"][1] += (vy / dist) * step
+
+        # Approximate facing angle without trig
+        if vx > 0 and abs(vy) <= abs(vx) * 0.5:
+            cow["angle"] = 0.0
+        elif vx < 0 and abs(vy) <= abs(vx) * 0.5:
+            cow["angle"] = 180.0
+        elif vy > 0 and abs(vx) <= abs(vy) * 0.5:
+            cow["angle"] = 90.0
+        elif vy < 0 and abs(vx) <= abs(vy) * 0.5:
+            cow["angle"] = 270.0
+        elif vx > 0 and vy > 0:
+            cow["angle"] = 45.0
+        elif vx < 0 and vy > 0:
+            cow["angle"] = 135.0
+        elif vx < 0 and vy < 0:
+            cow["angle"] = 225.0
+        elif vx > 0 and vy < 0:
+            cow["angle"] = 315.0
+
+        # keep cows inside boundary and send them back inward
+        if cow["pos"][0] > COW_BOUNDARY:
+            cow["pos"][0] = COW_BOUNDARY
+            cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, 0))
+        elif cow["pos"][0] < -COW_BOUNDARY:
+            cow["pos"][0] = -COW_BOUNDARY
+            cow["target_x"] = float(rand_range(0, GRID_LENGTH - 120))
+        if cow["pos"][1] > COW_BOUNDARY:
+            cow["pos"][1] = COW_BOUNDARY
+            cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, 0))
+        elif cow["pos"][1] < -COW_BOUNDARY:
+            cow["pos"][1] = -COW_BOUNDARY
+            cow["target_y"] = float(rand_range(0, GRID_LENGTH - 120))
 
 
 # ---------------- COW RESPAWN SYSTEM ----------------------
@@ -457,8 +579,28 @@ def draw_ufo():
 # - Increase speed over time
 
 # PUT CODE HERE:
-# def respawn_cows():
-#     pass
+def respawn_cows():
+    global last_spawn_time, cow_target_count
+    now = glutGet(GLUT_ELAPSED_TIME)
+
+    # Replenish cows lost by abduction/removal to current target.
+    while len(cows) < cow_target_count:
+        _spawn_cow_in_section()
+
+    # Periodically add new cows until max cap.
+    if (now - last_spawn_time) >= COW_RESPAWN_MS and cow_target_count < MAX_COWS:
+        cow_target_count += 1
+        _spawn_cow_in_section()
+        last_spawn_time = now
+
+
+def initialize_cows_in_section():
+    global cows, last_spawn_time, cow_target_count
+    cows = []
+    cow_target_count = 3
+    last_spawn_time = glutGet(GLUT_ELAPSED_TIME)
+    for _ in range(3):
+        _spawn_cow_in_section()
 
 
 # =========================================================
@@ -722,15 +864,13 @@ def create_cow_variant():
         "speed": speed,
         "type": c_type,
         "health_value": health_val,
-        "angle": angle
+        "angle": angle,
+        "dir": 1.0
     }
 
 def init_initial_cows():
-    """Initializes 10 completely random variant cows to play area."""
-    global cows
-    cows.clear()
-    for _ in range(10):
-        cows.append(create_cow_variant())
+    """Initializes cow movement/respawn system state."""
+    initialize_cows_in_section()
 
 # ---------------- DAY / NIGHT SYSTEM ----------------------
 # - Auto toggle based on time or score
@@ -1082,6 +1222,8 @@ def idle():
         dt = 0.016
         move_ufo(dt)
         update_beam(dt)
+        update_cows()
+        respawn_cows()
 
     glutPostRedisplay()
 
