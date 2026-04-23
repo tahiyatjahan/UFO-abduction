@@ -48,6 +48,9 @@ game_over = False
 game_over_reason = "None"
 last_abducted_msg = "None"
 cheat_mode = False
+menu_open = False
+game_paused = False
+
 
 # BEAM STATE
 beam_on = False
@@ -84,7 +87,12 @@ PAUSE_BUTTON_Y1 = 750
 PAUSE_BUTTON_X2 = 835
 PAUSE_BUTTON_Y2 = 785
 
-game_paused = False
+MENU_BUTTON_X1 = 550
+MENU_BUTTON_Y1 = 750
+MENU_BUTTON_X2 = 685
+MENU_BUTTON_Y2 = 785
+
+
 
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
@@ -142,7 +150,7 @@ def keyboardListener(key, x, y):
     Handles keyboard inputs for player movement, gun rotation, camera updates, and cheat mode toggles.
     """
     #global camera_mode, ultimate_at, cheat_mode, ultimate_active, beam_on, ultimate_timer
-    global camera_mode, cheat_mode, ultimate_active, beam_on
+    global camera_mode, cheat_mode, ultimate_active, beam_on, menu_open, game_paused
     k = key.lower()
 
     # Restart always works
@@ -216,6 +224,8 @@ def keyboardListener(key, x, y):
     elif k == b'e':
         ufo_vel[2] -= z_accel
 
+
+
     speed_xy = (ufo_vel[0] * ufo_vel[0] + ufo_vel[1] * ufo_vel[1]) ** 0.5
     max_xy = ufo_speed * 2.2
     if speed_xy > max_xy:
@@ -253,27 +263,25 @@ def mouseListener(button, state, x, y):
     """
     Handles mouse inputs for firing bullets (left click) and toggling camera mode (right click).
     """
-    global beam_on
+    global beam_on, menu_open, game_paused
 
     if state != GLUT_DOWN:
         return
 
-    # Check restart button click first
+    screen_x = x * (1000.0 / 800.0)
+    screen_y = 800.0 - (y * (800.0 / 640.0))
+
     if button == GLUT_LEFT_BUTTON:
-        screen_x = x * (1000.0 / 800.0)
-        screen_y = 800.0 - (y * (800.0 / 640.0))
+        if PAUSE_BUTTON_X1 <= screen_x <= PAUSE_BUTTON_X2 and PAUSE_BUTTON_Y1 <= screen_y <= PAUSE_BUTTON_Y2:
+            toggle_pause()
+            return
 
         if RESTART_BUTTON_X1 <= screen_x <= RESTART_BUTTON_X2 and RESTART_BUTTON_Y1 <= screen_y <= RESTART_BUTTON_Y2:
             reset_game()
             return
-        
-        # Pause/play toggle button
-        if PAUSE_BUTTON_X1 <= screen_x <= PAUSE_BUTTON_X2 and PAUSE_BUTTON_Y1 <= screen_y <= PAUSE_BUTTON_Y2:
-            toggle_pause()
-            return
-        
+
     if button == GLUT_RIGHT_BUTTON:
-        if game_paused:
+        if game_paused or menu_open:
             return
         if (not game_over) and beam_disabled_timer <= 0:
             beam_on = not beam_on
@@ -1119,13 +1127,13 @@ def reset_game():
     ultimate_recharging = False
 
 def toggle_pause():
-    global game_paused
+    global game_paused, menu_open
     game_paused = not game_paused
+    menu_open = game_paused
 
     # Freeze movement immediately when pausing, but do not change beam state
     if game_paused:
         ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
-
 
 def draw_restart_button():
     glMatrixMode(GL_PROJECTION)
@@ -1168,6 +1176,9 @@ def draw_restart_button():
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
 
+
+
+
 def draw_play_pause_button():
     glMatrixMode(GL_PROJECTION)
     glPushMatrix()
@@ -1191,74 +1202,66 @@ def draw_play_pause_button():
     glutSolidCube(1.0)
     glPopMatrix()
 
-    # Border (4 cubes)
+    # Border
     glColor3f(0.95, 0.95, 0.95)
     t = 2.5
 
-    glPushMatrix()  # left
+    glPushMatrix()
     glTranslatef(PAUSE_BUTTON_X1 + t * 0.5, cy, 0.0)
     glScalef(t, h, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # right
+    glPushMatrix()
     glTranslatef(PAUSE_BUTTON_X2 - t * 0.5, cy, 0.0)
     glScalef(t, h, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # top
+    glPushMatrix()
     glTranslatef(cx, PAUSE_BUTTON_Y2 - t * 0.5, 0.0)
     glScalef(w, t, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # bottom
+    glPushMatrix()
     glTranslatef(cx, PAUSE_BUTTON_Y1 + t * 0.5, 0.0)
     glScalef(w, t, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    # Icon
     glColor3f(1.0, 1.0, 1.0)
 
     if game_paused:
-        
         tri_size = 18.0
         tri_thickness = 2.6
 
-        # Rotate the whole triangle icon 90 degrees clockwise around button center
         glPushMatrix()
         glTranslatef(cx, cy, 0.0)
         glRotatef(-90.0, 0.0, 0.0, 1.0)
-        
-        # Bottom edge
+
         glPushMatrix()
         glTranslatef(0.0, -7.0, 0.0)
         glScalef(tri_size, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        # Left diagonal edge
+
         glPushMatrix()
         glTranslatef(-4.8, 1.5, 0.0)
         glRotatef(60.0, 0.0, 0.0, 1.0)
         glScalef(tri_size * 0.93, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        # Right diagonal edge
+
         glPushMatrix()
         glTranslatef(4.8, 1.5, 0.0)
         glRotatef(-60.0, 0.0, 0.0, 1.0)
         glScalef(tri_size * 0.93, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        glPopMatrix()
 
+        glPopMatrix()
     else:
-        # PAUSE icon (two vertical bars)
         bar_w = 7.0
         bar_h = 22.0
         gap = 8.0
@@ -1279,7 +1282,6 @@ def draw_play_pause_button():
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
-
 
 def draw_health_bar():
     ratio = float(ufo_health) / float(MAX_UFO_HEALTH)
@@ -1463,6 +1465,10 @@ def idle():
     global ufo_health, game_over, beam_on, game_over_reason
     global ultimate_active, ultimate_timer, ultimate_recharging, ultimate_amount
 
+    if game_paused or menu_open:
+        glutPostRedisplay()
+        return
+
     if not game_paused:
         # Drain while active.
         if ultimate_active:
@@ -1503,6 +1509,17 @@ def showScreen():
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
     glLoadIdentity()  # Reset modelview matrix
     glViewport(0, 0, 800, 640)  # Set viewport size
+
+    if menu_open:
+        glClearColor(0.0, 0.0, 0.0, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        draw_text(420, 400, "MENU")
+        draw_text(330, 360, "Add your menu text here")
+        draw_text(320, 320, "Press ESC to return to game")
+        draw_play_pause_button()
+        glutSwapBuffers()
+        return
+
 
     setupCamera()  # Configure camera perspective
 
