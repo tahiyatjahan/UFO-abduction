@@ -48,6 +48,25 @@ game_over = False
 game_over_reason = "None"
 last_abducted_msg = "None"
 cheat_mode = False
+menu_open = False
+game_paused = False
+
+# ACHIEVEMENT STATE
+achievements = [
+    {"id": "first_ult", "title": "Power Overwhelming", "desc": "Activate your ultimate ability.", "unlocked": False},
+    {"id": "cheat_off", "title": "Honest Player", "desc": "Turn off cheat mode.", "unlocked": False},
+    {"id": "score_100", "title": "Century Club", "desc": "Reach a score of 100.", "unlocked": False},
+    {"id": "recovery", "title": "Back from the Brink", "desc": "Recover from <10% health to >50%.", "unlocked": False},
+    {"id": "cows_50", "title": "Cow Catcher", "desc": "Abduct 50 cows.", "unlocked": False},
+    {"id": "cows_100", "title": "Bovine Menace", "desc": "Abduct 100 cows.", "unlocked": False},
+    {"id": "double_disable", "title": "Clumsy Pilot", "desc": "Get beam disabled twice in a row.", "unlocked": False},
+    {"id": "cow_invasion", "title": "Cow Overpopulation", "desc": "Lose the game by letting 30 cows spawn.", "unlocked": False},
+    {"id": "max_alt", "title": "To Infinity...", "desc": "Reach maximum flight altitude.", "unlocked": False},
+    {"id": "max_speed", "title": "Need for Speed", "desc": "Reach maximum UFO speed.", "unlocked": False}
+]
+total_cows_abducted = 0
+consecutive_beam_disables = 0
+health_dropped_low = False
 
 # BEAM STATE
 beam_on = False
@@ -57,9 +76,14 @@ ULTIMATE_DURATION = 20.0
 ULTIMATE_START_SCORE = 5
 ULTIMATE_SCORE_GROWTH = 2.2
 ULTIMATE_MIN_JUMP = 60
+ULTIMATE_MAX_AMOUNT = 1.0
+ULTIMATE_RECHARGE_RATE = 0.20  # amount/sec, full in ~5 sec
+ULTIMATE_DRAIN_RATE = 1.0 / ULTIMATE_DURATION  # amount/sec, empty in 20 sec
 ultimate_next_score = ULTIMATE_START_SCORE
 ultimate_active = False
+ultimate_amount = 0.0
 ultimate_timer = 0.0
+ultimate_recharging = False
 
 # COW SPEED MODIFIER SYSTEM
 cow_speed_modifier = 1.0
@@ -79,7 +103,12 @@ PAUSE_BUTTON_Y1 = 750
 PAUSE_BUTTON_X2 = 835
 PAUSE_BUTTON_Y2 = 785
 
-game_paused = False
+MENU_BUTTON_X1 = 550
+MENU_BUTTON_Y1 = 750
+MENU_BUTTON_X2 = 685
+MENU_BUTTON_Y2 = 785
+
+
 
 
 def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
@@ -136,7 +165,8 @@ def keyboardListener(key, x, y):
     """
     Handles keyboard inputs for player movement, gun rotation, camera updates, and cheat mode toggles.
     """
-    global camera_mode, ultimate_at, cheat_mode, ultimate_active, beam_on, ultimate_timer
+    #global camera_mode, ultimate_at, cheat_mode, ultimate_active, beam_on, ultimate_timer
+    global camera_mode, cheat_mode, ultimate_active, beam_on, menu_open, game_paused
     k = key.lower()
 
     # Restart always works
@@ -158,23 +188,20 @@ def keyboardListener(key, x, y):
         return
     
     if k == b'x':
-        # If ultimate is active but beam is currently off, X should turn beam back on.
-        if ultimate_active and not beam_on:
+        if ultimate_active:
+            ultimate_active = False
+            beam_on = False
+        elif ultimate_amount > 0.0:
+            ultimate_active = True
             beam_on = True
-            return
-        else:
-    
-            # Normal toggle behavior.
-            if ultimate_active:
-                ultimate_active = False
-                beam_on = False
-            elif ultimate_timer > 0.0:
-                ultimate_active = True
-                beam_on = True
-            return
+            unlock_achievement("first_ult") # <-- Achievement trigger
+        return
 
     if k == b'l':
+        was_cheat = cheat_mode
         cheat_mode = not cheat_mode
+        if was_cheat and not cheat_mode:
+            unlock_achievement("cheat_off") # <-- Achievement trigger
         return
 
     if game_over:
@@ -217,6 +244,8 @@ def keyboardListener(key, x, y):
     elif k == b'e':
         ufo_vel[2] -= z_accel
 
+
+
     speed_xy = (ufo_vel[0] * ufo_vel[0] + ufo_vel[1] * ufo_vel[1]) ** 0.5
     max_xy = ufo_speed * 2.2
     if speed_xy > max_xy:
@@ -254,27 +283,25 @@ def mouseListener(button, state, x, y):
     """
     Handles mouse inputs for firing bullets (left click) and toggling camera mode (right click).
     """
-    global beam_on
+    global beam_on, menu_open, game_paused
 
     if state != GLUT_DOWN:
         return
 
-    # Check restart button click first
+    screen_x = x * (1000.0 / 800.0)
+    screen_y = 800.0 - (y * (800.0 / 640.0))
+
     if button == GLUT_LEFT_BUTTON:
-        screen_x = x * (1000.0 / 800.0)
-        screen_y = 800.0 - (y * (800.0 / 640.0))
+        if PAUSE_BUTTON_X1 <= screen_x <= PAUSE_BUTTON_X2 and PAUSE_BUTTON_Y1 <= screen_y <= PAUSE_BUTTON_Y2:
+            toggle_pause()
+            return
 
         if RESTART_BUTTON_X1 <= screen_x <= RESTART_BUTTON_X2 and RESTART_BUTTON_Y1 <= screen_y <= RESTART_BUTTON_Y2:
             reset_game()
             return
-        
-        # Pause/play toggle button
-        if PAUSE_BUTTON_X1 <= screen_x <= PAUSE_BUTTON_X2 and PAUSE_BUTTON_Y1 <= screen_y <= PAUSE_BUTTON_Y2:
-            toggle_pause()
-            return
-        
+
     if button == GLUT_RIGHT_BUTTON:
-        if game_paused:
+        if game_paused or menu_open:
             return
         if (not game_over) and beam_disabled_timer <= 0:
             beam_on = not beam_on
@@ -818,11 +845,15 @@ def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
     global ufo_health, game_over, last_abducted_msg
     global cow_speed_timer, cow_speed_modifier
-    global ultimate_next_score, ultimate_timer, game_over_reason
-    
+    global ultimate_next_score, ultimate_timer, game_over_reason, ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
 
-    if not ultimate_active and score >= ultimate_next_score:
-        ultimate_timer = ULTIMATE_DURATION
+
+    # Start recharge when threshold is reached; advance next threshold once.
+    if (not ultimate_active) and (score >= ultimate_next_score) and (not ultimate_recharging):
+        if ultimate_amount < ULTIMATE_MAX_AMOUNT:
+            ultimate_recharging = True
+
         grown_target = int(score * ULTIMATE_SCORE_GROWTH)
         jump_target = score + ULTIMATE_MIN_JUMP
         ultimate_next_score = max(grown_target, jump_target)
@@ -881,32 +912,42 @@ def update_beam(dt):
             if cow["type"] == "obstacle":
                 if ultimate_active:
                     score += 1
+                    total_cows_abducted += 1
+                    consecutive_beam_disables = 0
                     last_abducted_msg = "Obstacle Cow (Beam not disabled)"
                 else:
                     beam_disabled_timer = 10.0
                     beam_on = False
+                    consecutive_beam_disables += 1
+                    if consecutive_beam_disables >= 2:
+                        unlock_achievement("double_disable") # <-- Achievement trigger
                     last_abducted_msg = "Obstacle Cow (-5 Health/Disabled Beam)"
             elif cow["type"] == "health":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 last_abducted_msg = "+10 Health Cow"
             elif cow["type"] == "slow_time":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 cow_speed_modifier = 0.3
                 cow_speed_timer = 6.0
                 last_abducted_msg = "Slow Timer Cow (Cows Slowed 6s)"
             elif cow["type"] == "fast":
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 cow_speed_modifier = 2.0
                 cow_speed_timer = 6.0
                 last_abducted_msg = "Fast Cow (Cows Hasted 6s)"
             else:
                 score += 1
+                total_cows_abducted += 1
+                consecutive_beam_disables = 0
                 last_abducted_msg = "Normal Cow"
             
             # Health rule: abducted cow affects UFO health
-
-            #!!!!!!!!!!!!UPDATE WHEN COW DICTIONARY IS UPDATED
-            
             ufo_health += cow["health_value"]
             if ufo_health > MAX_UFO_HEALTH:
                 ufo_health = MAX_UFO_HEALTH
@@ -1075,10 +1116,41 @@ def init_initial_cows():
 # - Track conditions (10 cows, survival, etc.)
 # - Achievement menu UI
 
-# PUT CODE HERE:
-# def check_achievements():
-#     pass
+# ---------------- ACHIEVEMENTS SYSTEM ----------------------
+def unlock_achievement(ach_id):
+    for ach in achievements:
+        if ach["id"] == ach_id and not ach["unlocked"]:
+            ach["unlocked"] = True
+            print(f"Achievement Unlocked: {ach['title']}!")
 
+def check_achievements():
+    global health_dropped_low
+    if score >= 100:
+        unlock_achievement("score_100")
+    if total_cows_abducted >= 50:
+        unlock_achievement("cows_50")
+    if total_cows_abducted >= 100:
+        unlock_achievement("cows_100")
+    
+    # Altitude Check
+    if ufo_pos[2] >= ufo_max_z - 1.0:
+        unlock_achievement("max_alt")
+        
+    # Speed Check
+    speed_xy = (ufo_vel[0]**2 + ufo_vel[1]**2)**0.5
+    if speed_xy >= ufo_speed * 2.1:
+        unlock_achievement("max_speed")
+        
+    # Health Recovery Check
+    health_ratio = ufo_health / MAX_UFO_HEALTH
+    if health_ratio < 0.10:
+        health_dropped_low = True
+    elif health_ratio > 0.50 and health_dropped_low:
+        unlock_achievement("recovery")
+        
+    # Game Over Cow Check
+    if game_over and "Too many cows" in game_over_reason:
+        unlock_achievement("cow_invasion")
 
 # ---------------- GAME CONTROL BUTTONS ---------------------
 # - R = restart game
@@ -1091,6 +1163,12 @@ def reset_game():
     global ufo_health, game_over, last_abducted_msg, game_paused
     global cow_speed_modifier, cow_speed_timer
     global ultimate_active, ultimate_timer, cheat_mode, game_over_reason, ultimate_next_score
+    global ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+
+    total_cows_abducted = 0
+    consecutive_beam_disables = 0
+    health_dropped_low = False
 
     ufo_pos[0], ufo_pos[1], ufo_pos[2] = 0.0, 0.0, 220.0
     ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
@@ -1107,21 +1185,23 @@ def reset_game():
     game_over = False
     game_paused = False
     last_abducted_msg = "None"
-    ultimate_active = False
-    ultimate_timer = 0.0
-    ultimate_next_score = ULTIMATE_START_SCORE
     cheat_mode = False
     init_initial_cows()
     game_over_reason = "None"
+    ultimate_active = False
+    ultimate_amount = 0.0
+    ultimate_timer = 0.0
+    ultimate_next_score = ULTIMATE_START_SCORE
+    ultimate_recharging = False
 
 def toggle_pause():
-    global game_paused
+    global game_paused, menu_open
     game_paused = not game_paused
+    menu_open = game_paused
 
     # Freeze movement immediately when pausing, but do not change beam state
     if game_paused:
         ufo_vel[0], ufo_vel[1], ufo_vel[2] = 0.0, 0.0, 0.0
-
 
 def draw_restart_button():
     glMatrixMode(GL_PROJECTION)
@@ -1164,6 +1244,9 @@ def draw_restart_button():
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
 
+
+
+
 def draw_play_pause_button():
     glMatrixMode(GL_PROJECTION)
     glPushMatrix()
@@ -1187,74 +1270,66 @@ def draw_play_pause_button():
     glutSolidCube(1.0)
     glPopMatrix()
 
-    # Border (4 cubes)
+    # Border
     glColor3f(0.95, 0.95, 0.95)
     t = 2.5
 
-    glPushMatrix()  # left
+    glPushMatrix()
     glTranslatef(PAUSE_BUTTON_X1 + t * 0.5, cy, 0.0)
     glScalef(t, h, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # right
+    glPushMatrix()
     glTranslatef(PAUSE_BUTTON_X2 - t * 0.5, cy, 0.0)
     glScalef(t, h, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # top
+    glPushMatrix()
     glTranslatef(cx, PAUSE_BUTTON_Y2 - t * 0.5, 0.0)
     glScalef(w, t, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    glPushMatrix()  # bottom
+    glPushMatrix()
     glTranslatef(cx, PAUSE_BUTTON_Y1 + t * 0.5, 0.0)
     glScalef(w, t, 0.08)
     glutSolidCube(1.0)
     glPopMatrix()
 
-    # Icon
     glColor3f(1.0, 1.0, 1.0)
 
     if game_paused:
-        
         tri_size = 18.0
         tri_thickness = 2.6
 
-        # Rotate the whole triangle icon 90 degrees clockwise around button center
         glPushMatrix()
         glTranslatef(cx, cy, 0.0)
         glRotatef(-90.0, 0.0, 0.0, 1.0)
-        
-        # Bottom edge
+
         glPushMatrix()
         glTranslatef(0.0, -7.0, 0.0)
         glScalef(tri_size, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        # Left diagonal edge
+
         glPushMatrix()
         glTranslatef(-4.8, 1.5, 0.0)
         glRotatef(60.0, 0.0, 0.0, 1.0)
         glScalef(tri_size * 0.93, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        # Right diagonal edge
+
         glPushMatrix()
         glTranslatef(4.8, 1.5, 0.0)
         glRotatef(-60.0, 0.0, 0.0, 1.0)
         glScalef(tri_size * 0.93, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
-        
-        glPopMatrix()
 
+        glPopMatrix()
     else:
-        # PAUSE icon (two vertical bars)
         bar_w = 7.0
         bar_h = 22.0
         gap = 8.0
@@ -1275,7 +1350,6 @@ def draw_play_pause_button():
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
-
 
 def draw_health_bar():
     ratio = float(ufo_health) / float(MAX_UFO_HEALTH)
@@ -1370,35 +1444,126 @@ def draw_health_bar():
     glMatrixMode(GL_MODELVIEW)
 
 
+
+def draw_ultimate_bar():
+    # Bar reflects logical ultimate amount directly.
+    ratio = ultimate_amount
+    if ratio < 0.0:
+        ratio = 0.0
+    if ratio > 1.0:
+        ratio = 1.0
+
+    # Always blue
+    fill_color = (0.15, 0.55, 1.0)
+
+    # Mirror of health bar frame, but on the left side
+    frame_cx = 30.0
+    frame_cy = 400.0
+    frame_w = 34.0
+    frame_h = 300.0
+    frame_t = 5.0
+
+    inner_w = 18.0
+    inner_h = 268.0
+    inner_bottom = frame_cy - inner_h * 0.5
+    fill_h = inner_h * ratio
+
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, 1000, 0, 800)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+
+    # Dark inner background
+    glColor3f(0.08, 0.08, 0.08)
+    glPushMatrix()
+    glTranslatef(frame_cx, frame_cy, 0.0)
+    glScalef(inner_w, inner_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Blue border
+    glColor3f(0.60, 0.85, 1.00)
+
+    glPushMatrix()  # left
+    glTranslatef(frame_cx - frame_w * 0.5 + frame_t * 0.5, frame_cy, 0.0)
+    glScalef(frame_t, frame_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # right
+    glTranslatef(frame_cx + frame_w * 0.5 - frame_t * 0.5, frame_cy, 0.0)
+    glScalef(frame_t, frame_h, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # top
+    glTranslatef(frame_cx, frame_cy + frame_h * 0.5 - frame_t * 0.5, 0.0)
+    glScalef(frame_w, frame_t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    glPushMatrix()  # bottom
+    glTranslatef(frame_cx, frame_cy - frame_h * 0.5 + frame_t * 0.5, 0.0)
+    glScalef(frame_w, frame_t, 0.08)
+    glutSolidCube(1.0)
+    glPopMatrix()
+
+    # Blue fill growing from bottom
+    if fill_h > 0.0:
+        glColor3f(fill_color[0], fill_color[1], fill_color[2])
+
+        glPushMatrix()
+        glTranslatef(frame_cx, inner_bottom, 0.0)
+        glRotatef(-90.0, 1.0, 0.0, 0.0)
+        glScalef(inner_w * 0.5, 0.15, fill_h)
+        gluCylinder(gluNewQuadric(), 1.0, 1.0, 1.0, 24, 1)
+        glPopMatrix()
+
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+
+
 def idle():
     global ufo_health, game_over, beam_on, game_over_reason
-    global ultimate_active, ultimate_timer
+    global ultimate_active, ultimate_timer, ultimate_recharging, ultimate_amount
+    global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+
+
+    if game_paused or menu_open:
+        glutPostRedisplay()
+        return
 
     if not game_paused:
+        # Drain while active.
         if ultimate_active:
-            ultimate_timer -= 0.016
-            if ultimate_timer <= 0:
-                ultimate_timer = 0.0
+            ultimate_amount -= ULTIMATE_DRAIN_RATE * 0.016
+            if ultimate_amount <= 0.0:
+                ultimate_amount = 0.0
                 ultimate_active = False
                 beam_on = False
 
-        if not game_over:
-            if not beam_on:
-                ufo_health -= 0.01
-            else:
-                ufo_health -= 0.02
+        # Recharge while inactive.
+        if ultimate_recharging and not ultimate_active:
+            ultimate_amount += ULTIMATE_RECHARGE_RATE * 0.016
+            if ultimate_amount >= ULTIMATE_MAX_AMOUNT:
+                ultimate_amount = ULTIMATE_MAX_AMOUNT
+                ultimate_recharging = False
 
-            if ufo_health <= 0:
-                ufo_health = 0
-                game_over = True
-                beam_on = False
-                game_over_reason = "UFO health reached 0"
+        # Keep timer synced to amount for any existing timer displays.
+        ultimate_timer = ultimate_amount * ULTIMATE_DURATION
 
         dt = 0.016
         move_ufo(dt)
         update_beam(dt)
         update_cows()
         respawn_cows()
+        check_achievements()
 
     glutPostRedisplay()
 
@@ -1416,6 +1581,31 @@ def showScreen():
     glLoadIdentity()  # Reset modelview matrix
     glViewport(0, 0, 800, 640)  # Set viewport size
 
+    if menu_open:
+        glClearColor(0.0, 0.0, 0.0, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        
+        draw_text(400, 750, "ACHIEVEMENTS")
+        
+        # Display the achievement list
+        y_pos = 680
+        for ach in achievements:
+            if ach["unlocked"]:
+                status = "UNLOCKED"
+                prefix = "[X]"
+            else:
+                status = "LOCKED"
+                prefix = "[ ]"
+                
+            draw_text(150, y_pos, f"{prefix} {ach['title']} ({status}) - {ach['desc']}")
+            y_pos -= 50
+            
+        draw_text(320, 150, "Press ESC to return to game")
+        draw_play_pause_button()
+        glutSwapBuffers()
+        return
+
+
     setupCamera()  # Configure camera perspective
 
     draw_grid()
@@ -1424,15 +1614,15 @@ def showScreen():
     if beam_disabled_timer > 0:
         draw_text(10, 770, f"Score: {score}  |  Beam Disabled! ({int(beam_disabled_timer)}s)")
     else:
-        draw_text(10, 770, f"Score: {score}  |  Beam {'ON' if beam_on else 'OFF'}")
+        draw_text(10, 770, f"Score: {score}")
     
     if game_over:
         draw_text(330, 770, "GAME OVER - Press R or click RESTART")
         
     draw_text(10, 740, f"UFO Altitude: {int(ufo_pos[2])}")
     draw_text(10, 710, f"Last Abducted: {last_abducted_msg}")
-    draw_text(10,700, f"{ultimate_timer}")
-    draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
+    #draw_text(10,700, f"{ultimate_timer}")
+    #draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
     draw_text(10, 650, f"Cows on field: {len(cows)}")
     draw_text(10, 620, f"Cheat Mode: {'ON' if cheat_mode else 'OFF'}")
         
@@ -1443,13 +1633,13 @@ def showScreen():
         pos = cow["pos"]
         draw_cow(pos[0], pos[1], pos[2], cow["color"], cow["angle"], is_obstacle=(cow["type"] == "obstacle"))
 
-
+    draw_ultimate_bar()
     draw_health_bar()
     draw_play_pause_button()
     draw_restart_button()
     if game_paused:
         draw_text(430, 770, "PAUSED")
-    draw_text(220, 740, f"Reason: {game_over_reason}")
+    draw_text(10, 680, f"Reason: {game_over_reason}")
     # Swap buffers for smooth rendering (double buffering)
     glutSwapBuffers()
 
