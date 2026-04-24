@@ -39,6 +39,7 @@ COW_BOUNDARY = GRID_LENGTH - 50
 last_spawn_time = 0
 cow_seed = rand_var
 cow_target_count = 3
+COW_GAME_OVER_COUNT = 30
 
 # GAME STATE
 score = 0
@@ -114,6 +115,9 @@ MENU_BUTTON_X1 = 550
 MENU_BUTTON_Y1 = 750
 MENU_BUTTON_X2 = 685
 MENU_BUTTON_Y2 = 785
+
+
+
 
 
 
@@ -351,11 +355,6 @@ def setupCamera():
 # =========================================================
 
 
-# ---------------- UFO MOVEMENT SYSTEM --------------------
-# Functions:
-# - keyboardListener(): WASD movement
-# - Q/E: altitude control
-# - boundary check (UFO cannot leave map)
 
 def move_ufo(dt):
     global beam_on, beam_disabled_timer, cheat_mode
@@ -406,16 +405,7 @@ def move_ufo(dt):
     ufo_vel[1] *= drag
     ufo_vel[2] *= drag
 
-# ---------------- CAMERA SWITCH SYSTEM --------------------
-# Controls:
-# - C key toggles camera mode
-# - Mode 1: top-down (UFO view + beam visible)
-# - Mode 2: side/horizon view
 
-def update_camera():
-    # Camera mode is toggled in keyboardListener via 'C'
-    # Arrow rotation is handled in specialKeyListener for side view.
-    return
 
 
 def draw_grid():
@@ -540,13 +530,8 @@ def draw_ufo():
     glPopMatrix()
 
 
-# ---------------- COW MOVEMENT SYSTEM ---------------------
-# - Random movement
-# - Avoid beam area (repulsion logic)
-# - Stay inside map boundaries
 
-# PUT CODE HERE:
-COW_GAME_OVER_COUNT = 30
+
 
 def next_seed():
     global cow_seed
@@ -717,14 +702,14 @@ def update_cows():
             cow["target_y"] = float(rand_range(0, GRID_LENGTH - 120))
 
 
-# ---------------- COW RESPAWN SYSTEM ----------------------
-# - Spawn cows continuously
-# - If cows >= 30 → game over
-# - Increase speed over time
 
-# PUT CODE HERE:
 def respawn_cows():
     global last_spawn_time, cow_target_count, game_over, beam_on, game_over_reason
+
+    if game_paused or menu_open:
+        # Keep timer in sync so no catch-up spawns happen later.
+        last_spawn_time = glutGet(GLUT_ELAPSED_TIME)
+        return
 
     if game_over:
         return
@@ -860,11 +845,6 @@ def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
             
     glPopMatrix()
 
-# ---------------- TRACTOR BEAM SYSTEM ---------------------
-# Controls:
-# - Right click toggles beam
-# - Beam size depends on UFO height
-# - Abduction if cow inside beam
 
 def update_beam(dt):
     global beam_on, beam_radius, score, beam_disabled_timer
@@ -1027,10 +1007,6 @@ def draw_beam():
     glPopMatrix()
 
 
-# ---------------- COW VARIANTS SYSTEM ---------------------
-# - Different colors/types
-# - Speed differences
-# - Special abilities (slow cows, +health cows)
 
 def create_cow_variant():
     """Builds a dictionary for a newly spawned cow with random traits"""
@@ -1097,8 +1073,6 @@ def init_initial_cows():
     """Initializes cow movement/respawn system state."""
     initialize_cows_in_section()
 
-# ---------------- DAY / NIGHT SYSTEM ----------------------
-# - Auto toggle based on time or score
 
 def update_day_night(dt):
     global cycle_timer, time_of_day, sky_color, scene_brightness
@@ -1149,47 +1123,12 @@ def draw_sky():
     glClear(GL_DEPTH_BUFFER_BIT)
 
 
-# ---------------- SCORE SYSTEM ----------------------------
-# - +1 per cow abducted
-# - High score tracking
-# - Display on screen
-
-# PUT CODE HERE:
-# def update_score():
-#     pass
-
-
 # =========================================================
-#                KAWSER LATIF KABBO (YOU)
+#                KAWSER LATIF KABBO
 # =========================================================
 
-# ---------------- HEALTH SYSTEM ---------------------------
-# - Health increases when cows abducted
-# - Decreases over time / beam usage
-# - Health bar UI
-
-# PUT CODE HERE:
-# def update_health():
-#     pass
 
 
-# ---------------- ULTIMATE ABILITY ------------------------
-# - Unlock at threshold score
-# - Massive beam (global abduction)
-# - Triggered by X key
-
-"""def ultimate():
-    global ultimate_active, ultimate_timer, beam_on, ultimate_at
-    ultimate_active = True
-    beam_on = True
-    ultimate_timer = 20.0
-    ultimate_at += 5"""
-
-# ---------------- ACHIEVEMENTS SYSTEM ----------------------
-# - Track conditions (10 cows, survival, etc.)
-# - Achievement menu UI
-
-# ---------------- ACHIEVEMENTS SYSTEM ----------------------
 def unlock_achievement(ach_id):
     for ach in achievements:
         if ach["id"] == ach_id and not ach["unlocked"]:
@@ -1225,10 +1164,6 @@ def check_achievements():
     if game_over and "Too many cows" in game_over_reason:
         unlock_achievement("cow_invasion")
 
-# ---------------- GAME CONTROL BUTTONS ---------------------
-# - R = restart game
-# - ESC = pause/play
-# - UI buttons (optional mouse)
 
 def reset_game():
     global score, beam_on, beam_radius, beam_disabled_timer
@@ -1274,9 +1209,12 @@ def reset_game():
     ultimate_recharging = False
 
 def toggle_pause():
-    global game_paused, menu_open
+    global game_paused, menu_open, last_spawn_time
     game_paused = not game_paused
     menu_open = game_paused
+
+    # Prevent respawn backlog after pause/unpause.
+    last_spawn_time = glutGet(GLUT_ELAPSED_TIME)
 
     # Freeze movement immediately when pausing, but do not change beam state
     if game_paused:
@@ -1606,6 +1544,16 @@ def draw_ultimate_bar():
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
+
+
+
+
+
+
+
+
+
+
 
 
 def idle():
