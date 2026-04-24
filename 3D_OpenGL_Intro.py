@@ -783,6 +783,9 @@ def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
     glTranslatef(x, y, z)
     glRotatef(angle, 0, 0, 1) # Face the direction of movement
     
+    if is_obstacle:
+        glScalef(1.4, 1.4, 1.4)  # Make the obstacle cow significantly larger
+    
     # Cow Body (using a stretched sphere for a smoother shape)
     glColor3f(color[0], color[1], color[2])
     glPushMatrix()
@@ -804,6 +807,21 @@ def draw_cow(x, y, z, color=(1.0, 1.0, 1.0), angle=0.0, is_obstacle=False):
     
     if is_obstacle:
         glutSolidCube(6) # Main head
+        
+        # Add sharp, menacing black horns
+        glColor3f(0.1, 0.1, 0.1)
+        glPushMatrix()
+        glTranslatef(-1, 3, 3) # Left horn
+        glRotatef(-45, 1, 0, 0)
+        gluCylinder(gluNewQuadric(), 1.0, 0.0, 6.0, 10, 10)
+        glPopMatrix()
+        
+        glPushMatrix()
+        glTranslatef(-1, -3, 3) # Right horn
+        glRotatef(45, 1, 0, 0)
+        gluCylinder(gluNewQuadric(), 1.0, 0.0, 6.0, 10, 10)
+        glPopMatrix()
+        
         # Snout
         glTranslatef(3.5, 0, -1)
         glColor3f(max(0, color[0]-0.2), max(0, color[1]-0.2), max(0, color[2]-0.2))
