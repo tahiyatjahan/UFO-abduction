@@ -42,6 +42,7 @@ cow_target_count = 3
 
 # GAME STATE
 score = 0
+high_score = 0
 MAX_UFO_HEALTH = 100
 ufo_health = MAX_UFO_HEALTH
 game_over = False
@@ -970,6 +971,10 @@ def update_beam(dt):
     for cow in cows_to_remove:
         cows.remove(cow)
         
+    global high_score
+    if score > high_score:
+        high_score = score
+        
 def draw_beam():
     if not beam_on:
         return
@@ -1670,9 +1675,9 @@ def showScreen():
 
     # Display game info text at a fixed screen position
     if beam_disabled_timer > 0:
-        draw_text(10, 770, f"Score: {score}  |  Beam Disabled! ({int(beam_disabled_timer)}s)")
+        draw_text(10, 770, f"Score: {score}  |  High: {high_score}  |  Beam Disabled! ({int(beam_disabled_timer)}s)")
     else:
-        draw_text(10, 770, f"Score: {score}")
+        draw_text(10, 770, f"Score: {score}  |  High: {high_score}")
     
     if game_over:
         draw_text(330, 770, "GAME OVER - Press R or click RESTART")
