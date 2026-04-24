@@ -4,7 +4,7 @@ from OpenGL.GLU import *
 import math  # radians/sin/cos for camera & movement (not part of OpenGL API)
 import random
 
-check_commit=True
+
 # -------------------- GLOBAL VARIABLES --------------------
 # (ALL SHARED STATE GOES HERE)
 # Camera-related variables
@@ -97,9 +97,6 @@ ultimate_recharging = False
 cow_speed_modifier = 1.0
 cow_speed_timer = 0.0
 
-# HEALTH / ULTIMATE (Kabbo)
-# ufo_health = 100
-# ultimate_charge = 0
 
 RESTART_BUTTON_X1 = 850
 RESTART_BUTTON_Y1 = 750
@@ -988,11 +985,10 @@ def draw_beam():
         return
 
     if ultimate_active:
-        # Image 2 structure: massive cylinder at the bottom, tapering cone at the top
-        bottom_height = max(10.0, ufo_z * 0.6)  # 60% of the height is the massive cylinder
+        bottom_height = max(10.0, ufo_z * 0.6)
         top_height = max(5.0, ufo_z - bottom_height)
         
-        bottom_cylinder_cap_radius = max(5.0, beam_radius * 0.15) # Very narrow at the UFO
+        bottom_cylinder_cap_radius = max(5.0, beam_radius * 0.15)
 
         # 1. Massive cylinder covering the area (ground level)
         gluCylinder(gluNewQuadric(), beam_radius, beam_radius, bottom_height, 20, 10)
@@ -1289,7 +1285,7 @@ def draw_play_pause_button():
 
     # Border
     glColor3f(0.95, 0.95, 0.95)
-    t = 2.5
+    t = 2.5 #thickness of the border
 
     glPushMatrix()
     glTranslatef(PAUSE_BUTTON_X1 + t * 0.5, cy, 0.0)
@@ -1318,6 +1314,7 @@ def draw_play_pause_button():
     glColor3f(1.0, 1.0, 1.0)
 
     if game_paused:
+        #play symbol, triangle
         tri_size = 18.0
         tri_thickness = 2.6
 
@@ -1325,12 +1322,14 @@ def draw_play_pause_button():
         glTranslatef(cx, cy, 0.0)
         glRotatef(-90.0, 0.0, 0.0, 1.0)
 
+        #left line
         glPushMatrix()
         glTranslatef(0.0, -7.0, 0.0)
         glScalef(tri_size, tri_thickness, 0.08)
         glutSolidCube(1.0)
         glPopMatrix()
 
+        #top line
         glPushMatrix()
         glTranslatef(-4.8, 1.5, 0.0)
         glRotatef(60.0, 0.0, 0.0, 1.0)
@@ -1338,6 +1337,7 @@ def draw_play_pause_button():
         glutSolidCube(1.0)
         glPopMatrix()
 
+        #bottom line
         glPushMatrix()
         glTranslatef(4.8, 1.5, 0.0)
         glRotatef(-60.0, 0.0, 0.0, 1.0)
@@ -1347,6 +1347,7 @@ def draw_play_pause_button():
 
         glPopMatrix()
     else:
+        #pause symbol, two bars
         bar_w = 7.0
         bar_h = 22.0
         gap = 8.0
@@ -1383,8 +1384,8 @@ def draw_health_bar():
         fill_color = (0.1, 0.9, 0.1)   # green
 
     # Fixed frame (right side)
-    frame_cx = 970.0
-    frame_cy = 400.0
+    frame_cx = 970.0 #centerX
+    frame_cy = 400.0 #centerY
     frame_w = 34.0
     frame_h = 300.0
     frame_t = 5.0
@@ -1404,8 +1405,7 @@ def draw_health_bar():
     glPushMatrix()
     glLoadIdentity()
 
-
-    # Optional dark inner background so empty bar is visible
+    #dark grey background of the bar
     glColor3f(0.08, 0.08, 0.08)
     glPushMatrix()
     glTranslatef(frame_cx, frame_cy, 0.0)
@@ -1440,16 +1440,13 @@ def draw_health_bar():
     glutSolidCube(1.0)
     glPopMatrix()
 
-    # Inner actual bar as cylinder, grows from bottom
+    # Inner health bar
     if fill_h > 0.0:
         glColor3f(fill_color[0], fill_color[1], fill_color[2])
 
         glPushMatrix()
         glTranslatef(frame_cx, inner_bottom, 0.0)
-        glRotatef(-90.0, 1.0, 0.0, 0.0)
-
-        # Keep screen-depth very thin so it is not clipped by gluOrtho2D near/far
-        # local x -> screen x (bar width), local y -> screen z (depth), local z -> screen y (bar height)
+        glRotatef(-90.0, 1.0, 0.0, 0.0) #rotating up
         glScalef(inner_w * 0.5, 0.15, fill_h)
         gluCylinder(gluNewQuadric(), 1.0, 1.0, 1.0, 24, 1)
         glPopMatrix()
