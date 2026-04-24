@@ -51,6 +51,12 @@ cheat_mode = False
 menu_open = False
 game_paused = False
 
+# DAY / NIGHT SYSTEM STATE
+cycle_timer = 0.0
+time_of_day = "Day"
+sky_color = [0.4, 0.7, 1.0]  # Start with Day sky blue
+scene_brightness = 1.0       # Standard lighting brightness multiplier
+
 # ACHIEVEMENT STATE
 achievements = [
     {"id": "first_ult", "title": "Power Overwhelming", "desc": "Activate your ultimate ability.", "unlocked": False},
@@ -1071,9 +1077,53 @@ def init_initial_cows():
 # ---------------- DAY / NIGHT SYSTEM ----------------------
 # - Auto toggle based on time or score
 
-# PUT CODE HERE:
-# def update_day_night():
-#     pass
+def update_day_night(dt):
+    global cycle_timer, time_of_day, sky_color, scene_brightness
+    
+    cycle_timer += dt
+    cycle_pos = cycle_timer % 90.0
+    
+    if cycle_pos < 30.0:
+        time_of_day = "Day"
+        sky_color = [0.4, 0.7, 1.0]  # Light Blue
+        scene_brightness = 1.0
+    elif cycle_pos < 60.0:
+        time_of_day = "Dusk"
+        ratio = (cycle_pos - 30.0) / 30.0
+        sky_color = [0.4 + (0.4 * ratio), 0.7 - (0.4 * ratio), 1.0 - (0.7 * ratio)] 
+        scene_brightness = 1.0 - (0.4 * ratio)
+    else:
+        time_of_day = "Night"
+        ratio = (cycle_pos - 60.0) / 30.0
+        sky_color = [0.8 - (0.8 * ratio), 0.3 - (0.3 * ratio), 0.3 - (0.2 * ratio)]
+        scene_brightness = 0.6 - (0.4 * ratio)
+
+def draw_sky():
+    # Render a screen-filling 2D quad as a colored background
+    glMatrixMode(GL_PROJECTION)
+    glPushMatrix()
+    glLoadIdentity()
+    gluOrtho2D(0, 800, 0, 640)
+
+    glMatrixMode(GL_MODELVIEW)
+    glPushMatrix()
+    glLoadIdentity()
+    
+    glColor3f(sky_color[0], sky_color[1], sky_color[2])
+    glBegin(GL_QUADS)
+    glVertex2f(0, 0)
+    glVertex2f(800, 0)
+    glVertex2f(800, 640)
+    glVertex2f(0, 640)
+    glEnd()
+    
+    glPopMatrix()
+    glMatrixMode(GL_PROJECTION)
+    glPopMatrix()
+    glMatrixMode(GL_MODELVIEW)
+    
+
+    glClear(GL_DEPTH_BUFFER_BIT)
 
 
 # ---------------- SCORE SYSTEM ----------------------------
@@ -1165,6 +1215,12 @@ def reset_game():
     global ultimate_active, ultimate_timer, cheat_mode, game_over_reason, ultimate_next_score
     global ultimate_recharging, ultimate_amount
     global total_cows_abducted, consecutive_beam_disables, health_dropped_low
+    global cycle_timer, sky_color, time_of_day, scene_brightness
+
+    cycle_timer = 0.0
+    time_of_day = "Day"
+    sky_color = [0.4, 0.7, 1.0]
+    scene_brightness = 1.0
 
     total_cows_abducted = 0
     consecutive_beam_disables = 0
@@ -1564,6 +1620,7 @@ def idle():
         update_cows()
         respawn_cows()
         check_achievements()
+        update_day_night(dt)
 
     glutPostRedisplay()
 
@@ -1607,7 +1664,8 @@ def showScreen():
 
 
     setupCamera()  # Configure camera perspective
-
+    
+    draw_sky()
     draw_grid()
 
     # Display game info text at a fixed screen position
@@ -1625,6 +1683,7 @@ def showScreen():
     #draw_text(10, 680, f"Ultimate Active: {ultimate_active}")
     draw_text(10, 650, f"Cows on field: {len(cows)}")
     draw_text(10, 620, f"Cheat Mode: {'ON' if cheat_mode else 'OFF'}")
+    draw_text(10, 590, f"Time: {time_of_day} ({int(cycle_timer % 90)}s)")
         
     draw_beam()
     draw_ufo()
