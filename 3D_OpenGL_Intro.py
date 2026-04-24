@@ -1,7 +1,7 @@
 from OpenGL.GL import *
 from OpenGL.GLUT import *
 from OpenGL.GLU import *
-import math  # radians/sin/cos for camera & movement (not part of OpenGL API)
+import math  
 import random
 
 
@@ -9,14 +9,16 @@ import random
 # (ALL SHARED STATE GOES HERE)
 # Camera-related variables
 
+
+
 camera_pos = (0,500,500)
 
-fovY = 72  # Narrower FOV so the field does not look huge/warped
-GRID_LENGTH = 460  # Half-size of map in world units
+fovY = 72  
+GRID_LENGTH = 460  
 rand_var = 423
 
 # UFO STATE
-ufo_pos = [0.0, 0.0, 220.0]  # x, y, z
+ufo_pos = [0.0, 0.0, 220.0]  
 ufo_vel = [0.0, 0.0, 0.0]
 ufo_speed = 120.0
 ufo_z_speed = 90.0
@@ -29,10 +31,10 @@ SIDE_VIEW = 2
 camera_mode = SIDE_VIEW
 side_cam_yaw = -42.0
 side_cam_pitch = 15.0
-side_cam_distance = 380.0  # Closer camera so the UFO reads larger vs the field
+side_cam_distance = 380.0  
 
 # COW STATE
-cows = []  # list of dictionaries containing cow attributes
+cows = []  
 MAX_COWS = 6
 COW_RESPAWN_MS = 900
 COW_BOUNDARY = GRID_LENGTH - 50
@@ -56,8 +58,8 @@ game_paused = False
 # DAY / NIGHT SYSTEM STATE
 cycle_timer = 0.0
 time_of_day = "Day"
-sky_color = [0.4, 0.7, 1.0]  # Start with Day sky blue
-scene_brightness = 1.0       # Standard lighting brightness multiplier
+sky_color = [0.4, 0.7, 1.0] 
+scene_brightness = 1.0      
 
 # ACHIEVEMENT STATE
 achievements = [
@@ -85,8 +87,8 @@ ULTIMATE_START_SCORE = 5
 ULTIMATE_SCORE_GROWTH = 2.2
 ULTIMATE_MIN_JUMP = 60
 ULTIMATE_MAX_AMOUNT = 1.0
-ULTIMATE_RECHARGE_RATE = 0.20  # amount/sec, full in ~5 sec
-ULTIMATE_DRAIN_RATE = 1.0 / ULTIMATE_DURATION  # amount/sec, empty in 20 sec
+ULTIMATE_RECHARGE_RATE = 0.20  
+ULTIMATE_DRAIN_RATE = 1.0 / ULTIMATE_DURATION 
 ultimate_next_score = ULTIMATE_START_SCORE
 ultimate_active = False
 ultimate_amount = 0.0
@@ -125,20 +127,20 @@ def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
     glPushMatrix()
     glLoadIdentity()
     
-    # Set up an orthographic projection that matches window coordinates
-    gluOrtho2D(0, 1000, 0, 800)  # left, right, bottom, top
+   
+    gluOrtho2D(0, 1000, 0, 800)  
 
     
     glMatrixMode(GL_MODELVIEW)
     glPushMatrix()
     glLoadIdentity()
     
-    # Draw text at (x, y) in screen coordinates
+    
     glRasterPos2f(x, y)
     for ch in text:
         glutBitmapCharacter(font, ord(ch))
     
-    # Restore original projection and modelview matrices
+    
     glPopMatrix()
     glMatrixMode(GL_PROJECTION)
     glPopMatrix()
@@ -147,47 +149,41 @@ def draw_text(x, y, text, font=GLUT_BITMAP_HELVETICA_18):
 
 def draw_shapes():
 
-    glPushMatrix()  # Save the current matrix state
+    glPushMatrix()  
     glColor3f(1, 0, 0)
     glTranslatef(0, 0, 0)  
-    glutSolidCube(60) # Take cube size as the parameter
+    glutSolidCube(60) 
     glTranslatef(0, 0, 100) 
     glColor3f(0, 1, 0)
     glutSolidCube(60) 
 
     glColor3f(1, 1, 0)
     glScalef(2, 2, 2)
-    gluCylinder(gluNewQuadric(), 40, 5, 150, 10, 10)  # parameters are: quadric, base radius, top radius, height, slices, stacks
+    gluCylinder(gluNewQuadric(), 40, 5, 150, 10, 10)  
     glTranslatef(100, 0, 100) 
-    glRotatef(90, 0, 1, 0)  # parameters are: angle, x, y, z
+    glRotatef(90, 0, 1, 0)  
     gluCylinder(gluNewQuadric(), 40, 5, 150, 10, 10)
 
     glColor3f(0, 1, 1)
     glTranslatef(300, 0, 100) 
-    gluSphere(gluNewQuadric(), 80, 10, 10)  # parameters are: quadric, radius, slices, stacks
+    gluSphere(gluNewQuadric(), 80, 10, 10)  
 
-    glPopMatrix()  # Restore the previous matrix state
+    glPopMatrix()  
 
 
 def keyboardListener(key, x, y):
-    """
-    Handles keyboard inputs for player movement, gun rotation, camera updates, and cheat mode toggles.
-    """
-    #global camera_mode, ultimate_at, cheat_mode, ultimate_active, beam_on, ultimate_timer
+    
     global camera_mode, cheat_mode, ultimate_active, beam_on, menu_open, game_paused
     k = key.lower()
 
-    # Restart always works
     if k == b'r':
         reset_game(), ultimate_active, beam_on, ultimate_timer
         return
 
-    # ESC toggles pause/play
     if k == b'\x1b':
         toggle_pause()
         return
 
-    # While paused, ignore everything else
     if game_paused:
         return
 
@@ -202,14 +198,14 @@ def keyboardListener(key, x, y):
         elif ultimate_amount > 0.0:
             ultimate_active = True
             beam_on = True
-            unlock_achievement("first_ult") # <-- Achievement trigger
+            unlock_achievement("first_ult") 
         return
 
     if k == b'l':
         was_cheat = cheat_mode
         cheat_mode = not cheat_mode
         if was_cheat and not cheat_mode:
-            unlock_achievement("cheat_off") # <-- Achievement trigger
+            unlock_achievement("cheat_off") 
         return
 
     if game_over:
@@ -264,9 +260,6 @@ def keyboardListener(key, x, y):
 
 
 def specialKeyListener(key, x, y):
-    """
-    Handles special key inputs (arrow keys) for adjusting the camera angle and height.
-    """
     global side_cam_yaw, side_cam_pitch
 
     if game_paused:
@@ -288,9 +281,6 @@ def specialKeyListener(key, x, y):
 
 
 def mouseListener(button, state, x, y):
-    """
-    Handles mouse inputs for firing bullets (left click) and toggling camera mode (right click).
-    """
     global beam_on, menu_open, game_paused
 
     if state != GLUT_DOWN:
@@ -316,16 +306,11 @@ def mouseListener(button, state, x, y):
 
 
 def setupCamera():
-    """
-    Configures the camera's projection and view settings.
-    Uses a perspective projection and positions the camera to look at the target.
-    """
-    glMatrixMode(GL_PROJECTION)  # Switch to projection matrix mode
-    glLoadIdentity()  # Reset the projection matrix
-    # Set up a perspective projection (field of view, aspect ratio, near clip, far clip)
-    gluPerspective(fovY, 1.25, 0.1, 1500) # Think why aspect ration is 1.25?
-    glMatrixMode(GL_MODELVIEW)  # Switch to model-view matrix mode
-    glLoadIdentity()  # Reset the model-view matrix
+    glMatrixMode(GL_PROJECTION)  
+    glLoadIdentity()  
+    gluPerspective(fovY, 1.25, 0.1, 1500) 
+    glMatrixMode(GL_MODELVIEW)  
+    glLoadIdentity()  
 
     ux, uy, uz = ufo_pos
     if camera_mode == TOP_VIEW:
@@ -386,17 +371,14 @@ def move_ufo(dt):
                     ufo_vel[0] = (dx / dist) * follow_speed
                     ufo_vel[1] = (dy / dist) * follow_speed
 
-    # Smooth movement update from current velocity
     ufo_pos[0] += ufo_vel[0] * dt
     ufo_pos[1] += ufo_vel[1] * dt
     ufo_pos[2] += ufo_vel[2] * dt
 
-    # Boundary check: UFO cannot leave map
     ufo_pos[0] = max(-GRID_LENGTH + 20, min(ufo_pos[0], GRID_LENGTH - 20))
     ufo_pos[1] = max(-GRID_LENGTH + 20, min(ufo_pos[1], GRID_LENGTH - 20))
     ufo_pos[2] = max(ufo_min_z, min(ufo_pos[2], ufo_max_z))
 
-    # Drag for smoother stop
     drag = max(0.0, 1.0 - 10.0 * dt)
     ufo_vel[0] *= drag
     ufo_vel[1] *= drag
@@ -414,12 +396,10 @@ def draw_grid():
     glVertex3f(-GRID_LENGTH, GRID_LENGTH, 0)
     glEnd()
 
-    # Small raised border around the map
     border_h = 10.0
     border_t = 10.0
     glColor3f(0.45, 0.35, 0.20)
 
-    # Bottom border (y = -GRID_LENGTH)
     glBegin(GL_QUADS)
     glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH - border_t, 0)
     glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH - border_t, 0)
@@ -433,7 +413,6 @@ def draw_grid():
     glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, border_h)
     glEnd()
 
-    # Top border (y = GRID_LENGTH)
     glBegin(GL_QUADS)
     glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, 0)
     glVertex3f(GRID_LENGTH + border_t, GRID_LENGTH - border_t, 0)
@@ -447,7 +426,6 @@ def draw_grid():
     glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH + border_t, border_h)
     glEnd()
 
-    # Left border (x = -GRID_LENGTH)
     glBegin(GL_QUADS)
     glVertex3f(-GRID_LENGTH - border_t, -GRID_LENGTH + border_t, 0)
     glVertex3f(-GRID_LENGTH + border_t, -GRID_LENGTH + border_t, 0)
@@ -461,7 +439,6 @@ def draw_grid():
     glVertex3f(-GRID_LENGTH - border_t, GRID_LENGTH - border_t, border_h)
     glEnd()
 
-    # Right border (x = GRID_LENGTH)
     glBegin(GL_QUADS)
     glVertex3f(GRID_LENGTH - border_t, -GRID_LENGTH + border_t, 0)
     glVertex3f(GRID_LENGTH + border_t, -GRID_LENGTH + border_t, 0)
@@ -475,33 +452,28 @@ def draw_grid():
     glVertex3f(GRID_LENGTH - border_t, GRID_LENGTH - border_t, border_h)
     glEnd()
 
-    # Boundary accent (template uses GL_QUADS / GL_POINTS only; not GL_LINE_LOOP)
     edge_w = 4.0
     z_edge = 0.4
     glColor3f(0.9, 0.9, 0.9)
     L = GRID_LENGTH
-    # Bottom
     glBegin(GL_QUADS)
     glVertex3f(-L, -L, z_edge)
     glVertex3f(L, -L, z_edge)
     glVertex3f(L, -L + edge_w, z_edge)
     glVertex3f(-L, -L + edge_w, z_edge)
     glEnd()
-    # Top
     glBegin(GL_QUADS)
     glVertex3f(-L, L - edge_w, z_edge)
     glVertex3f(L, L - edge_w, z_edge)
     glVertex3f(L, L, z_edge)
     glVertex3f(-L, L, z_edge)
     glEnd()
-    # Left
     glBegin(GL_QUADS)
     glVertex3f(-L, -L + edge_w, z_edge)
     glVertex3f(-L + edge_w, -L + edge_w, z_edge)
     glVertex3f(-L + edge_w, L - edge_w, z_edge)
     glVertex3f(-L, L - edge_w, z_edge)
     glEnd()
-    # Right
     glBegin(GL_QUADS)
     glVertex3f(L - edge_w, -L + edge_w, z_edge)
     glVertex3f(L, -L + edge_w, z_edge)
@@ -542,7 +514,7 @@ def rand_range(low, high):
 
 
 def _spawn_cow_in_section():
-    # Build cow data here so respawn logic does not depend on external helpers.
+    
     t = rand_range(0, 99)
     if t < 10:
         c_type = "health"
@@ -602,11 +574,11 @@ def update_cows():
         if cow_speed_timer <= 0:
             cow_speed_modifier = 1.0
 
-    # More cows on field => globally faster movement.
+    
     crowd_speed_boost = 1.0 + (len(cows) / float(COW_GAME_OVER_COUNT))
 
     for cow in cows:
-        # Initialize missing state for older cows
+        
         if "target_x" not in cow or "target_y" not in cow:
             cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
             cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
@@ -619,7 +591,7 @@ def update_cows():
         vy = cow["target_y"] - cow["pos"][1]
         dist = (vx * vx + vy * vy) ** 0.5
 
-        # Pick a fresh roaming point when target is reached or occasionally for variety.
+        
         if cow["escape_lock"] <= 0.0 and (dist < 15.0 or rand_range(0, 1000) < 8):
             cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
             cow["target_y"] = float(rand_range(-GRID_LENGTH + 120, GRID_LENGTH - 120))
@@ -627,7 +599,7 @@ def update_cows():
             vy = cow["target_y"] - cow["pos"][1]
             dist = (vx * vx + vy * vy) ** 0.5
 
-        # If beam is active and cow is near it, run away in a randomized outward direction.
+        
         if beam_on and cow["escape_lock"] <= 0.0:
             bx = cow["pos"][0] - ufo_pos[0]
             by = cow["pos"][1] - ufo_pos[1]
@@ -655,7 +627,7 @@ def update_cows():
                 elif cow["target_y"] < -COW_BOUNDARY:
                     cow["target_y"] = -COW_BOUNDARY
 
-                # Hold this escape target briefly to prevent shake/jitter near beam.
+                #prevent shake/jitter near beam
                 cow["escape_lock"] = 0.35
                 vx = cow["target_x"] - cow["pos"][0]
                 vy = cow["target_y"] - cow["pos"][1]
@@ -666,7 +638,7 @@ def update_cows():
             cow["pos"][0] += (vx / dist) * step
             cow["pos"][1] += (vy / dist) * step
 
-        # Approximate facing angle without trig
+        
         if vx > 0 and abs(vy) <= abs(vx) * 0.5:
             cow["angle"] = 0.0
         elif vx < 0 and abs(vy) <= abs(vx) * 0.5:
@@ -684,7 +656,7 @@ def update_cows():
         elif vx > 0 and vy < 0:
             cow["angle"] = 315.0
 
-        # keep cows inside boundary and send them back inward
+        
         if cow["pos"][0] > COW_BOUNDARY:
             cow["pos"][0] = COW_BOUNDARY
             cow["target_x"] = float(rand_range(-GRID_LENGTH + 120, 0))
@@ -704,14 +676,14 @@ def respawn_cows():
     global last_spawn_time, cow_target_count, game_over, beam_on, game_over_reason
 
     if game_paused or menu_open:
-        # Keep timer in sync so no catch-up spawns happen later.
+       
         last_spawn_time = glutGet(GLUT_ELAPSED_TIME)
         return
 
     if game_over:
         return
 
-    # If cows overrun the field, stop gameplay and show game-over state.
+    
     if len(cows) >= COW_GAME_OVER_COUNT:
         game_over = True
         beam_on = False
@@ -719,19 +691,19 @@ def respawn_cows():
         return
 
     now = glutGet(GLUT_ELAPSED_TIME)
-    # Slow down field fill so 30-cow game-over is reached later.
+    
     dynamic_interval = COW_RESPAWN_MS + len(cows) * 35
     if dynamic_interval < 900:
         dynamic_interval = 900
 
     spawned_this_tick = 0
-    # Keep adding cows continuously over time.
+    
     while (now - last_spawn_time) >= dynamic_interval and len(cows) < COW_GAME_OVER_COUNT:
         _spawn_cow_in_section()
         last_spawn_time += dynamic_interval
         spawned_this_tick += 1
 
-    # If a beam abducted many cows quickly, refill toward current progression target.
+    
     if len(cows) < cow_target_count:
         refill_batch = cow_target_count - len(cows)
         if refill_batch > 2:
@@ -739,7 +711,7 @@ def respawn_cows():
         for _ in range(refill_batch):
             _spawn_cow_in_section()
 
-    # Progress target count gradually up to game-over threshold.
+    
     if spawned_this_tick > 0 and cow_target_count < COW_GAME_OVER_COUNT:
         cow_target_count += 1
         if cow_target_count > COW_GAME_OVER_COUNT:
