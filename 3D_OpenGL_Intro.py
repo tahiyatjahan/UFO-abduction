@@ -1561,6 +1561,7 @@ def idle():
         respawn_cows()
         check_achievements()
         update_day_night(dt)
+        ufo_health-=0.015
 
     glutPostRedisplay()
 
